@@ -193,6 +193,7 @@
     <string name="wx_needed">Needed</string>
     <string name="wx_next_alarm">Next alarm</string>
     <string name="wx_next_day">Next day</string>
+    <string name="wx_next_month">Next month</string>
     <string name="wx_no">No</string>
     <string name="wx_no_alarm">No alarm for tomorrow</string>
     <string name="wx_no_alarm_set">No alarm set</string>
@@ -231,6 +232,7 @@
     <string name="wx_plan_personal">Effort factor fitted to your own free nights</string>
     <string name="wx_plan_wind_down">High stress today: start winding down at %1$s</string>
     <string name="wx_prev_day">Previous day</string>
+    <string name="wx_prev_month">Previous month</string>
     <string name="wx_reading_today">Reading today…</string>
     <string name="wx_recent_workouts">Recent workouts</string>
     <string name="wx_recommended_bedtime">Recommended bedtime</string>

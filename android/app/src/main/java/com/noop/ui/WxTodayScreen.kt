@@ -123,6 +123,7 @@ internal fun WxTodayScreen(vm: AppViewModel, onOpen: (WxTodayTarget) -> Unit) {
 
     // Day navigation: 0 = today, 1 = yesterday, and so on. Every card reads the row for that day.
     var dayOffset by remember { mutableStateOf(0L) }
+    var showDayPicker by remember { mutableStateOf(false) }
     // Same anchor as the old Today: the LOGICAL day (rolls at 04:00), and at offset 0 the row the
     // ViewModel resolves as today, which can be keyed differently from the calendar date.
     val todayResolved by vm.today.collectAsStateWithLifecycle()
@@ -238,7 +239,9 @@ internal fun WxTodayScreen(vm: AppViewModel, onOpen: (WxTodayTarget) -> Unit) {
             IconButton(onClick = { dayOffset += 1 }) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, uiString(R.string.wx_prev_day), tint = Wx.textMuted)
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 12.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { showDayPicker = true }
+                    .padding(horizontal = 12.dp, vertical = 2.dp)) {
                 Text(
                     (if (dayOffset == 0L) uiString(R.string.nav_today) else wxWeekdayLong(selectedDate)).uppercase(),
                     style = WxType.title, color = Wx.text,
@@ -249,6 +252,17 @@ internal fun WxTodayScreen(vm: AppViewModel, onOpen: (WxTodayTarget) -> Unit) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, uiString(R.string.wx_next_day),
                     tint = if (dayOffset > 0) Wx.textMuted else Wx.lineStrong)
             }
+        }
+
+        if (showDayPicker) {
+            WxDayPickerDialog(
+                days = days, today = logicalDayNow(), selected = selectedDate,
+                onPick = { d ->
+                    dayOffset = java.time.temporal.ChronoUnit.DAYS.between(d, logicalDayNow()).coerceAtLeast(0L)
+                    showDayPicker = false
+                },
+                onDismiss = { showDayPicker = false },
+            )
         }
 
         // The three dials.
