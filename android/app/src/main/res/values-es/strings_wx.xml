@@ -142,6 +142,11 @@
     <string name="wx_icu_today_plan">Plan de hoy</string>
     <string name="wx_icu_where">Ambos están en intervals.icu en Ajustes, Ajustes de desarrollador.</string>
     <string name="wx_intervals_icu">intervals.icu</string>
+    <string name="wx_join_connect">Conectar JOIN</string>
+    <string name="wx_join_intro">Copia tus entrenamientos planificados de JOIN de los próximos 14 días a tu calendario de intervals.icu, con los intervalos en % del FTP. Conéctalo una vez aprobando el inicio de sesión en tu cuenta de JOIN; después se ejecuta cada vez que abres la app.</string>
+    <string name="wx_join_remove">Desconectar JOIN</string>
+    <string name="wx_join_title">Plan de JOIN</string>
+    <string name="wx_join_waiting">Esperando la aprobación en JOIN…</string>
     <string name="wx_journal">Diario</string>
     <string name="wx_journal_about">Sobre el %1$s y la noche hasta el %2$s por la mañana; cuenta para la recuperación de esa mañana</string>
     <string name="wx_journal_opens_22">Completa tu día a partir de las 22:00.</string>

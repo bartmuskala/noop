@@ -142,6 +142,11 @@
     <string name="wx_icu_today_plan">Plan du jour</string>
     <string name="wx_icu_where">Les deux sont sur intervals.icu dans Paramètres, Paramètres développeur.</string>
     <string name="wx_intervals_icu">intervals.icu</string>
+    <string name="wx_join_connect">Connecter JOIN</string>
+    <string name="wx_join_intro">Copie vos séances JOIN prévues des 14 prochains jours dans votre calendrier intervals.icu, avec les intervalles en % de la FTP. Connectez-vous une fois en approuvant la connexion dans votre compte JOIN ; ensuite cela s\'exécute à chaque ouverture de l\'app.</string>
+    <string name="wx_join_remove">Déconnecter JOIN</string>
+    <string name="wx_join_title">Plan JOIN</string>
+    <string name="wx_join_waiting">En attente de l\'approbation dans JOIN…</string>
     <string name="wx_journal">Journal</string>
     <string name="wx_journal_about">Concerne %1$s et la nuit jusqu\'à %2$s matin ; compte pour la récupération de ce matin-là</string>
     <string name="wx_journal_opens_22">Complétez votre journée à partir de 22:00.</string>

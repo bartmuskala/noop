@@ -93,6 +93,7 @@ internal fun WxIntervalsScreen(onBack: () -> Unit) {
             }
         }
         if (connected) WxTrainingPeaksCard()
+        if (connected) WxJoinCard()
     }
 }
 
@@ -148,6 +149,73 @@ private fun WxTrainingPeaksCard() {
         (tp.line ?: com.noop.intervals.TpKeyStore.lastLine(ctx))?.let {
             Spacer(Modifier.height(8.dp))
             Text(it, style = WxType.caption, color = if (tp.error) Wx.recoveryLow else Wx.textMuted)
+        }
+    }
+}
+
+/**
+ * The JOIN → intervals.icu plan bridge: connect once by approving a sign-in link in the JOIN account
+ * (the planner's own device sign-in), then the next 14 days of the JOIN plan mirror on every open.
+ */
+@Composable
+private fun WxJoinCard() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val st by com.noop.intervals.JoinSync.status.collectAsStateWithLifecycle()
+    var has by remember { mutableStateOf(com.noop.intervals.JoinKeyStore.sid(ctx) != null) }
+    var waiting by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    WxCard {
+        WxCardHeader(uiString(R.string.wx_join_title))
+        Spacer(Modifier.height(8.dp))
+        Text(uiString(R.string.wx_join_intro), style = WxType.caption, color = Wx.textSoft)
+        Spacer(Modifier.height(10.dp))
+        if (!has) {
+            WxButton(uiString(if (waiting) R.string.wx_join_waiting else R.string.wx_join_connect), onClick = {
+                if (waiting) return@WxButton
+                waiting = true; message = null
+                scope.launch {
+                    val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            val client = com.noop.intervals.JoinClient()
+                            val code = client.initialize()
+                            // Approve in the JOIN account: the link opens the JOIN sign-in page.
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                runCatching {
+                                    ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(code.verifyUrl)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }
+                            }
+                            var sid: String? = null
+                            val until = System.currentTimeMillis() + 10 * 60_000L
+                            while (sid == null && System.currentTimeMillis() < until) {
+                                kotlinx.coroutines.delay(4_000)
+                                sid = client.poll(code.deviceCode)
+                            }
+                            sid ?: throw com.noop.intervals.JoinException("No approval within 10 minutes. Start again.")
+                        }
+                    }
+                    waiting = false
+                    res.onSuccess { sid ->
+                        com.noop.intervals.JoinKeyStore.save(ctx, sid); has = true
+                        com.noop.intervals.JoinSync.run(ctx)
+                    }.onFailure { message = it.message }
+                }
+            })
+        } else {
+            val last = com.noop.intervals.JoinKeyStore.lastRun(ctx).takeIf { it > 0 }?.let {
+                val t = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())
+                "${wxShortDate(t.toLocalDate())} %02d:%02d".format(t.hour, t.minute)
+            } ?: "–"
+            Text(uiString(R.string.wx_tp_last, last), style = WxType.caption, color = Wx.textSoft)
+            WxButton(uiString(if (st.running) R.string.wx_icu_syncing else R.string.wx_icu_sync_now),
+                onClick = { scope.launch { com.noop.intervals.JoinSync.run(ctx) } })
+            Spacer(Modifier.height(4.dp))
+            WxLinkRow(uiString(R.string.wx_join_remove)) { com.noop.intervals.JoinKeyStore.clear(ctx); has = false }
+        }
+        (message ?: st.line ?: com.noop.intervals.JoinKeyStore.lastLine(ctx))?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, style = WxType.caption, color = if (message != null || st.error) Wx.recoveryLow else Wx.textMuted)
         }
     }
 }
