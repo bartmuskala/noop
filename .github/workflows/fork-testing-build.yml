@@ -9,6 +9,12 @@ name: Testing build (fork)
 
 on:
   workflow_dispatch:
+    inputs:
+      apple:
+        # Fork: Android-only by default. Tick this to also build the macOS zip and the iOS ipa.
+        description: "Also build macOS + iOS"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -141,6 +147,7 @@ jobs:
 
   macos:
     needs: meta
+    if: ${{ inputs.apple }}
     runs-on: macos-15
     timeout-minutes: 40
     steps:
@@ -188,6 +195,7 @@ jobs:
 
   ios:
     needs: meta
+    if: ${{ inputs.apple }}
     # iOS 26 Liquid Glass (glassEffect) needs the iOS 26 SDK → Xcode 26 → macos-26.
     runs-on: macos-26
     timeout-minutes: 40
