@@ -24,7 +24,8 @@ import java.net.URL
  */
 object UpdateCheck {
 
-    private const val ENDPOINT = "https://api.github.com/repos/ryanbr/noop/releases/latest"
+    // Fork: this build's own releases (bartmuskala/noop), so it is offered its own updates, not upstream's.
+    private const val ENDPOINT = "https://api.github.com/repos/bartmuskala/noop/releases/latest"
 
     sealed interface Result {
         data class UpToDate(val version: String) : Result
