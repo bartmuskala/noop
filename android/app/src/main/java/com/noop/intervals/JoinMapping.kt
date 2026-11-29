@@ -120,6 +120,15 @@ object JoinMapping {
     /** The external id of one planned workout on one day (the same workout can be planned twice). */
     fun externalId(p: Planned): String = "$EXTERNAL_ID_PREFIX${p.workoutId}:${p.date}"
 
+    /** The JOIN workout id behind one of our events' external ids, or null when it is not ours. */
+    fun workoutIdOf(externalId: String?): Long? =
+        externalId?.takeIf { isOurs(it) }?.removePrefix(EXTERNAL_ID_PREFIX)?.substringBefore(':')?.toLongOrNull()
+
+    /** JOIN's own link to one workout (`app.join.cc/links/workouts/<base64 id>`), which the JOIN app opens. */
+    fun workoutLink(workoutId: Long): String =
+        "https://app.join.cc/links/workouts/" +
+            java.util.Base64.getEncoder().encodeToString(workoutId.toString().toByteArray(Charsets.UTF_8))
+
     fun isOurs(externalId: String?): Boolean = externalId?.startsWith(EXTERNAL_ID_PREFIX) == true
 
     /** The event body for POST/PUT, with a content hash in the description footer. */

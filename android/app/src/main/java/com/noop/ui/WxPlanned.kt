@@ -213,7 +213,18 @@ internal fun WxPlannedDetail(e: IntervalsParse.Event, onBack: () -> Unit) {
             }
         }
         val join = remember { joinLaunchIntent(ctx) }
-        if (join != null) WxButton(uiString(R.string.wx_icu_open_join), onClick = { runCatching { ctx.startActivity(join) } })
+        // A JOIN-plan session opens on its own workout through JOIN's workout link (the JOIN app takes
+        // it when installed, else the browser); anything else opens the JOIN app's start screen.
+        val joinId = remember(e.id) { com.noop.intervals.JoinMapping.workoutIdOf(e.externalId) }
+        if (joinId != null) WxButton(uiString(R.string.wx_icu_open_join), onClick = {
+            val link = android.net.Uri.parse(com.noop.intervals.JoinMapping.workoutLink(joinId))
+            val inApp = Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .apply { join?.`package`?.let { setPackage(it) } }
+            runCatching { ctx.startActivity(inApp) }.onFailure {
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+        })
+        else if (join != null) WxButton(uiString(R.string.wx_icu_open_join), onClick = { runCatching { ctx.startActivity(join) } })
         else Text(uiString(R.string.wx_icu_join_missing), style = WxType.caption, color = Wx.textMuted, modifier = Modifier.padding(horizontal = 4.dp))
     }
 }

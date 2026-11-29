@@ -57,6 +57,8 @@ object IntervalsParse {
         val workoutDoc: String? = null,
         val pairedActivityId: String? = null,
         val distanceM: Double? = null,
+        /** Set by the bridges that created the event, e.g. "join:1007:2026-11-29". */
+        val externalId: String? = null,
     ) {
         val day: String get() = startLocal.take(10)
         val isWorkout: Boolean get() = category == null || category.equals("WORKOUT", ignoreCase = true) ||
@@ -207,7 +209,8 @@ object IntervalsParse {
                 o.num("icu_training_load"), o.num("moving_time"),
                 workoutDoc = o.optJSONObject("workout_doc")?.toString(),
                 pairedActivityId = o.str("paired_activity_id"),
-                distanceM = o.num("distance"))
+                distanceM = o.num("distance"),
+                externalId = o.str("external_id"))
         }
     }
 

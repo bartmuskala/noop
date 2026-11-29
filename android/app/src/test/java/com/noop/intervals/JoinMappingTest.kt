@@ -75,4 +75,11 @@ class JoinMappingTest {
         assertTrue(JoinMapping.isOurs("join:1:2026-01-01"))
         assertTrue(!JoinMapping.isOurs("tp:1"))
     }
+
+    @Test
+    fun workoutLinkIsJoinsBase64Id() {
+        assertEquals("https://app.join.cc/links/workouts/MTAwNw==", JoinMapping.workoutLink(1007))
+        assertEquals(1007L, JoinMapping.workoutIdOf("join:1007:2026-11-29"))
+        assertNull(JoinMapping.workoutIdOf("tp:5"))
+    }
 }
