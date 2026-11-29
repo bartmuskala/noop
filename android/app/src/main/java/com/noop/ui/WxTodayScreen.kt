@@ -116,12 +116,6 @@ internal fun WxTodayScreen(vm: AppViewModel, onOpen: (WxTodayTarget) -> Unit) {
     // Fork: intervals.icu's activities when connected, NOOP's workouts otherwise (one list everywhere).
     val workouts = rememberWxSessions(vm)
     val nextWake = rememberWxNextWake(vm)
-    var vo2max by remember { mutableStateOf<Double?>(null) }
-    var fitnessAge by remember { mutableStateOf<Double?>(null) }
-    LaunchedEffect(days) {
-        vo2max = runCatching { vm.repo.latestMetricComputedUnion(vm.activeStrapId, "vo2max_est")?.value }.getOrNull()
-        fitnessAge = runCatching { vm.repo.latestMetricComputedUnion(vm.activeStrapId, "fitness_age")?.value }.getOrNull()
-    }
     val effortScale = remember { UnitPrefs.effortScale(context) }
     val avgDays = remember { WxAveragePrefs.read(context) }
     val is24h = remember { android.text.format.DateFormat.is24HourFormat(context) }
@@ -134,6 +128,17 @@ internal fun WxTodayScreen(vm: AppViewModel, onOpen: (WxTodayTarget) -> Unit) {
     val todayResolved by vm.today.collectAsStateWithLifecycle()
     val selectedDate = logicalDayNow().minusDays(dayOffset)
     val selectedKey = if (dayOffset == 0L) todayResolved?.day ?: selectedDate.toString() else selectedDate.toString()
+    // VO2max and Fitness Age as they stood on the selected day: the latest weekly value on or before it.
+    var vo2max by remember { mutableStateOf<Double?>(null) }
+    var fitnessAge by remember { mutableStateOf<Double?>(null) }
+    LaunchedEffect(days, selectedDate) {
+        val to = selectedDate.toString()
+        suspend fun asOf(key: String) = runCatching {
+            vm.repo.metricSeriesComputedUnion(vm.activeStrapId, key, "0000-01-01", to).maxByOrNull { it.day }?.value
+        }.getOrNull()
+        vo2max = asOf("vo2max_est")
+        fitnessAge = asOf("fitness_age")
+    }
     val row = if (dayOffset == 0L) todayResolved ?: days.lastOrNull { it.day == selectedKey }
               else days.lastOrNull { it.day == selectedKey }
     val history = days.filter { it.day <= selectedKey }
