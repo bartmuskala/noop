@@ -19,6 +19,19 @@ iOS targets are left as upstream has them and are not built or released from her
 The original project README, with the full feature list, architecture and build guide, is kept at
 [`docs/README-upstream.md`](docs/README-upstream.md).
 
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/fork/today.jpg" width="220" alt="Today"><br><sub>Today</sub></td>
+    <td align="center"><img src="docs/fork/today-metrics.jpg" width="220" alt="Today: metrics and journal"><br><sub>Today: metrics and journal</sub></td>
+    <td align="center"><img src="docs/fork/today-effort-recovery.jpg" width="220" alt="Effort & Recovery, tonight's sleep"><br><sub>Effort & Recovery, tonight's sleep</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/fork/trends-recovery.jpg" width="220" alt="Trends: Recovery"><br><sub>Trends: Recovery</sub></td>
+    <td align="center"><img src="docs/fork/trends-hrv.jpg" width="220" alt="Trends: HRV"><br><sub>Trends: HRV</sub></td>
+    <td align="center"><img src="docs/fork/workouts.jpg" width="220" alt="Workouts and today's JOIN plan"><br><sub>Workouts and today's JOIN plan</sub></td>
+  </tr>
+</table>
+
 ---
 
 ## What this fork adds
@@ -41,6 +54,8 @@ Recovery, Effort and Sleep detail pages (with a sleep hypnogram), Trends, Stress
   scored, also historically, from the strap's heart rate or the ride's own heart-rate stream.
 - Planned workouts open to their intervals, coloured by power zone against the FTP set in JOIN.
 - The Workouts calendar pages and swipes back in time.
+
+<p align="center"><img src="docs/fork/workouts-plan.jpg" width="260" alt="Coming up: planned JOIN workouts, intervals.icu fitness and fatigue"></p>
 
 ### Scoring fixes
 - A day without a detected night of its own keeps its Effort instead of showing none.
