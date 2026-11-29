@@ -39,6 +39,23 @@ object PhysiologicalSteps {
     private const val MIN_MAIN_SLEEP_SECONDS = 3 * 3_600L
 
 
+    /** Fork: centre of a long night that began before the 20:00 band, [start, end) local hours. */
+    private const val NIGHT_CENTRE_START_HOUR = 23
+    private const val NIGHT_CENTRE_END_HOUR = 6
+
+    /**
+     * A group is an overnight candidate when its onset is in the overnight band OR its midpoint falls in the
+     * dead of night (23:00-06:00). The second arm (fork) keeps an early night, e.g. 19:14-07:12, from
+     * being taken for a nap, which dropped that day's cycle and folded it into the previous one. A daytime
+     * nap (13:00-19:00, midpoint 16:00) still fails both.
+     */
+    internal fun isOvernightGroup(onset: Long, end: Long, tzOffsetSeconds: Long): Boolean {
+        if (SleepStageTotals.isOvernightOnset(onset, tzOffsetSeconds)) return true
+        val mid = onset + (end - onset) / 2
+        val hour = (SleepStageTotals.localSecOfDay(mid, tzOffsetSeconds) / 3_600L).toInt()
+        return hour >= NIGHT_CENTRE_START_HOUR || hour < NIGHT_CENTRE_END_HOUR
+    }
+
     /**
      * Apply the same user-visible main-vs-nap shape used by the sleep surfaces: only the canonical overnight
      * group can be MAIN, it must total at least three hours, and every other/twinless-explicit block is NAP.
@@ -64,8 +81,9 @@ object PhysiologicalSteps {
                 .filter { group ->
                     val total = group.indices.sumOf { i -> selectableNightBlocks[i].durationS.coerceAtLeast(0L) }
                     val onset = group.indices.minOfOrNull { selectableNightBlocks[it].start }
-                    total >= MIN_MAIN_SLEEP_SECONDS && onset != null &&
-                        SleepStageTotals.isOvernightOnset(onset, tzOffsetSeconds)
+                    val end = group.indices.maxOfOrNull { selectableNightBlocks[it].end }
+                    total >= MIN_MAIN_SLEEP_SECONDS && onset != null && end != null &&
+                        isOvernightGroup(onset, end, tzOffsetSeconds)
                 }
                 .flatMap { it.indices }
                 .distinct()

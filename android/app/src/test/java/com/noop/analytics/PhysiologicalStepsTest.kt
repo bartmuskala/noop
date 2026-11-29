@@ -1,6 +1,7 @@
 package com.noop.analytics
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDateTime
@@ -72,6 +73,19 @@ class PhysiologicalStepsTest {
         assertEquals(PhysiologicalSteps.SleepKind.MAIN_SLEEP, classified["night"])
         assertEquals(PhysiologicalSteps.SleepKind.NAP, classified["short"])
         assertEquals(PhysiologicalSteps.SleepKind.NAP, classified["daytime"])
+    }
+
+    @Test fun earlyLongNightStillOpensACycle() {
+        fun utc(day: Int, hour: Int, minute: Int = 0) =
+            LocalDateTime.of(2026, 11, day, hour, minute).toEpochSecond(ZoneOffset.UTC)
+        // Asleep at 19:14, awake at 07:12: onset before the 20:00 band, midpoint 01:13.
+        val classified = PhysiologicalSteps.classifyForCycle(
+            listOf(PhysiologicalSteps.SleepBlock(utc(27, 19, 14), utc(28, 7, 12), id = "night")),
+            0, null,
+        ).associate { it.id to it.kind }
+        assertEquals(PhysiologicalSteps.SleepKind.MAIN_SLEEP, classified["night"])
+        assertTrue(!PhysiologicalSteps.isOvernightGroup(utc(21, 13), utc(21, 19), 0))
+        assertTrue(!PhysiologicalSteps.isOvernightGroup(utc(21, 18), utc(21, 22), 0))
     }
 
     @Test fun longDaytimeNapCannotHideAShorterValidMainNight() {
