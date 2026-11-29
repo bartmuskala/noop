@@ -105,6 +105,7 @@
     <string name="wx_icu_athlete">ID d\'athlète (ex. i12345)</string>
     <string name="wx_icu_avg_power">Moyenne</string>
     <string name="wx_icu_cadence">Cadence</string>
+    <string name="wx_icu_coming_up">À venir</string>
     <string name="wx_icu_connect">Connecter et synchroniser</string>
     <string name="wx_icu_connected">Connecté</string>
     <string name="wx_icu_disconnect">Déconnecter et supprimer les données synchronisées</string>

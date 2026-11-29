@@ -157,7 +157,10 @@ internal fun WxWorkoutsScreen(vm: AppViewModel, onBack: (() -> Unit)?, onOpenFul
         // Today's plan first: what it is and whether it has been ridden.
         if (icuOn) WxTodayPlanCard(icuEvents, icuActs, onOpen = { planSel = it })
         WxWorkoutCalendar(sorted, effortScale, onOpen = { selected = it },
-            planned = icuEvents.filter { it.isWorkout }.groupBy { it.day }.mapValues { (_, v) -> v.sumOf { it.load ?: 0.0 } })
+            planned = icuEvents.filter { it.isWorkout }.groupBy { it.day }.mapValues { (_, v) -> v.sumOf { it.load ?: 0.0 } },
+            onOpenPlanDay = { day -> icuEvents.firstOrNull { it.isWorkout && it.day == day }?.let { planSel = it } })
+        // The plan ahead: every planned session after today, each opening its detail.
+        if (icuOn) WxUpcomingPlansCard(icuEvents, onOpen = { planSel = it })
         WxCard {
             WxCardHeader(uiString(R.string.wx_last_7_days))
             Spacer(Modifier.height(12.dp))

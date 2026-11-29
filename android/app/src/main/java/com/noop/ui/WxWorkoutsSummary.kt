@@ -69,6 +69,8 @@ internal fun WxWorkoutCalendar(
     onOpen: (WorkoutRow) -> Unit,
     /** Planned load per day from intervals.icu, drawn as an open ring on days still to come. */
     planned: Map<String, Double> = emptyMap(),
+    /** Opens the planned session(s) of a day, from its open ring. */
+    onOpenPlanDay: ((String) -> Unit)? = null,
 ) {
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
@@ -131,7 +133,12 @@ internal fun WxWorkoutCalendar(
                     val future = d.isAfter(today)
                     Box(
                         Modifier.weight(1f).aspectRatio(1f)
-                            .then(if (top != null) Modifier.clip(CircleShape).clickable { onOpen(top) } else Modifier),
+                            .then(when {
+                                top != null -> Modifier.clip(CircleShape).clickable { onOpen(top) }
+                                onOpenPlanDay != null && !d.isBefore(today) && planned.containsKey(d.toString()) ->
+                                    Modifier.clip(CircleShape).clickable { onOpenPlanDay(d.toString()) }
+                                else -> Modifier
+                            }),
                         contentAlignment = Alignment.Center,
                     ) {
                         // Today: a ring around the cell, whatever it holds.

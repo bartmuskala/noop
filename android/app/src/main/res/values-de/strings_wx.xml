@@ -105,6 +105,7 @@
     <string name="wx_icu_athlete">Athleten-ID (z. B. i12345)</string>
     <string name="wx_icu_avg_power">Durchschnitt</string>
     <string name="wx_icu_cadence">Trittfrequenz</string>
+    <string name="wx_icu_coming_up">Demnächst</string>
     <string name="wx_icu_connect">Verbinden und synchronisieren</string>
     <string name="wx_icu_connected">Verbunden</string>
     <string name="wx_icu_disconnect">Trennen und synchronisierte Daten löschen</string>

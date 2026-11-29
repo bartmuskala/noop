@@ -100,6 +100,33 @@ internal fun WxTodayPlanCard(events: List<IntervalsParse.Event>, acts: List<Inte
     }
 }
 
+/** The planned sessions of the next two weeks (after today), each opening its detail. */
+@Composable
+internal fun WxUpcomingPlansCard(events: List<IntervalsParse.Event>, onOpen: (IntervalsParse.Event) -> Unit) {
+    val today = LocalDate.now()
+    val upcoming = remember(events) {
+        events.filter { it.isWorkout && it.day > today.toString() && it.day <= today.plusDays(14).toString() }
+            .sortedBy { it.startLocal }
+    }
+    if (upcoming.isEmpty()) return
+    WxCard(padding = 0.dp) {
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            WxLabel(uiString(R.string.wx_icu_coming_up), Modifier.padding(top = 14.dp, bottom = 4.dp))
+            upcoming.forEach { e ->
+                val d = runCatching { LocalDate.parse(e.day) }.getOrNull()
+                WxActivityRow(
+                    accent = Wx.effort.copy(alpha = 0.45f),
+                    title = e.name ?: uiString(R.string.wx_workout),
+                    subtitle = listOfNotNull(d?.let { wxShortDate(it) }, icuPlanSubtitle(e).takeIf { it.isNotBlank() }).joinToString(" · "),
+                    trailing = e.load?.let { uiString(R.string.wx_icu_load_value, it.roundToInt()) } ?: "",
+                    onClick = { onOpen(e) },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
 /** The plan's shape: one bar per step, width by duration, height by power target. */
 @Composable
 internal fun WxPlanProfile(steps: List<IntervalsParse.Step>, heightDp: Int = 80) {
