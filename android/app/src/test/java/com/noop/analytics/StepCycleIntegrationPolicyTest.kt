@@ -46,6 +46,21 @@ class StepCycleIntegrationPolicyTest {
         assertEquals(2, updated.exerciseCount)
     }
 
+    @Test fun wakeDayWithoutItsOwnCycleKeepsItsCalendarEffort() {
+        val result = PhysiologicalStepCycleEngine.Result(
+            cycleStepsByWakeDay = emptyMap(), cycleStrainByWakeDay = mapOf("2026-11-27" to 27.4),
+            cycleCaloriesByWakeDay = emptyMap(), cycleWorkoutCountByWakeDay = emptyMap(),
+            boundaryOnsetByWakeDay = emptyMap(), firstCycleWakeDay = "2026-11-01",
+            recoveredOwnerMarkerRows = emptyList(),
+        )
+        val updated = DayCycleIntelligenceIntegration.apply(
+            DailyMetric(deviceId = "strap-noop", day = "2026-11-28", steps = 1, strain = 19.7),
+            result, "strap-noop", mutableListOf(),
+        )
+        assertEquals(19.7, updated.strain!!, 0.0)
+        assertNull(updated.steps)
+    }
+
     @Test fun warmUnchangedCycleDoesNotReadStepRowsAgain() {
         val old = DayCycleIntelligenceIntegration.cacheKey(
             owner = "strap-a", sleepId = "night-a", onset = 100, end = 200,

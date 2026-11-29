@@ -139,7 +139,11 @@ internal object DayCycleIntelligenceIntegration {
         }
         return daily.copy(
             steps = integratedStepValue(daily.steps, established, result.cycleStepsByWakeDay[daily.day]),
-            strain = if (established) result.cycleStrainByWakeDay[daily.day] else daily.strain,
+            // Fork: a wake day without a cycle of its own (no main sleep detected, or a night the cycle
+            // policy did not take as one) keeps its calendar-day Effort instead of none. Effort is a
+            // per-day score, not an additive total, so the overlap with the previous cycle cannot
+            // double-count anything a reader sums; a missing score showed as a gap on Today.
+            strain = if (established) result.cycleStrainByWakeDay[daily.day] ?: daily.strain else daily.strain,
             activeKcalEst = if (established) result.cycleCaloriesByWakeDay[daily.day] else daily.activeKcalEst,
             exerciseCount = if (established) result.cycleWorkoutCountByWakeDay[daily.day] else daily.exerciseCount,
         )
