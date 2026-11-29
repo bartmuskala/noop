@@ -204,7 +204,8 @@ internal fun WxPlannedDetail(e: IntervalsParse.Event, onBack: () -> Unit) {
                 }
             }
         }
-        e.description?.takeIf { it.isNotBlank() }?.let {
+        // The bridges' change-tracking footer ("[tp-sync hash=…]", "[join-sync hash=…]") is not for reading.
+        e.description?.replace(Regex("""\[(tp|join)-sync hash=[0-9a-f]+]"""), "")?.trim()?.takeIf { it.isNotBlank() }?.let {
             WxCard {
                 WxCardHeader(uiString(R.string.wx_icu_notes))
                 Spacer(Modifier.height(8.dp))
