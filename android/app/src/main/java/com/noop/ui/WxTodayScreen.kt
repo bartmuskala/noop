@@ -142,6 +142,10 @@ internal fun WxTodayScreen(vm: AppViewModel, onOpen: (WxTodayTarget) -> Unit) {
     val row = if (dayOffset == 0L) todayResolved ?: days.lastOrNull { it.day == selectedKey }
               else days.lastOrNull { it.day == selectedKey }
     val history = days.filter { it.day <= selectedKey }
+    // Safety net (fork): a past day whose stored row lacks an Effort, although the strap recorded it, is
+    // scored here from the stored heart rate with the same scorer, HRmax, resting HR and method the
+    // engine uses, so the dial and the chart never show a gap for a day that has its data.
+    val effortFallback = rememberWxEffortFallback(vm, days, selectedDate)
 
     // Journal: which of the seven days ending on the selected day have at least one native answer.
     var loggedDays by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -172,7 +176,7 @@ internal fun WxTodayScreen(vm: AppViewModel, onOpen: (WxTodayTarget) -> Unit) {
     ) else null
     val night = if (row?.recovery == null && carried != null) carried else row
     val recovery = night?.recovery
-    val effortStored = row?.strain
+    val effortStored = row?.strain ?: effortFallback[selectedDate.toString()]
     val sleepPerf = night?.let { RestScorer.restFromDaily(it) }
 
     // Strap link: battery, connection, live HR and history sync, from the one LiveState the BLE client
@@ -415,7 +419,9 @@ internal fun WxTodayScreen(vm: AppViewModel, onOpen: (WxTodayTarget) -> Unit) {
             val byKey = history.associateBy { it.day }
             val recSeries = week.map { byKey[it.toString()]?.recovery }
             // A day without an Effort draws as 0, so the line runs through every day (by the owner's choice).
-            val effSeries = week.map { d -> UnitFormatter.effortValue(byKey[d.toString()]?.strain ?: 0.0, effortScale) }
+            val effSeries = week.map { d ->
+                UnitFormatter.effortValue(byKey[d.toString()]?.strain ?: effortFallback[d.toString()] ?: 0.0, effortScale)
+            }
             val effMax = UnitFormatter.effortValue(100.0, effortScale)
             WxCard {
                 WxCardHeader(uiString(R.string.wx_effort_and_recovery), uiString(R.string.wx_last_7_days))
@@ -778,4 +784,49 @@ internal fun wxStressBand(level: Double?): String = when {
     level < 1.0 -> uiString(R.string.wx_low)
     level < 2.0 -> uiString(R.string.wx_medium)
     else -> uiString(R.string.wx_high)
+}
+
+/**
+ * Effort for the past days of the week ending on [selected] that have no stored Effort, scored from the
+ * stored heart rate the same way the engine scores a day (its method, HRmax and that day's resting HR).
+ * A day with too little heart rate stays absent rather than getting a made-up number.
+ */
+@Composable
+private fun rememberWxEffortFallback(vm: AppViewModel, days: List<com.noop.data.DailyMetric>, selected: LocalDate): Map<String, Double> {
+    val ctx = LocalContext.current
+    var out by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    LaunchedEffect(days, selected) {
+        val today = LocalDate.now()
+        val byDay = days.associateBy { it.day }
+        val missing = (0L..6L).map { selected.minusDays(it) }
+            .filter { it.isBefore(today) && byDay[it.toString()]?.strain == null && it.toString() !in out }
+        if (missing.isEmpty()) return@LaunchedEffect
+        val found = withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val profile = ProfileStore.from(ctx)
+            val hrMax = com.noop.analytics.StrainScorer.effortHRmax(
+                profile.hrMaxOverride.takeIf { it > 0 }?.toDouble(), profile.age.toDouble()).first
+            val method = NoopPrefs.effortMethod(ctx)
+            val zone = ZoneId.systemDefault()
+            missing.mapNotNull { d ->
+                runCatching {
+                    val from = d.atStartOfDay(zone).toEpochSecond()
+                    val to = d.plusDays(1).atStartOfDay(zone).toEpochSecond()
+                    val hr = vm.repo.hrSamplesUnion(vm.activeStrapId, from, to, 200_000)
+                    if (hr.size < com.noop.analytics.StrainScorer.minReadings) return@runCatching null
+                    val rest = byDay[d.toString()]?.restingHr?.toDouble() ?: com.noop.analytics.StrainScorer.defaultRestingHR
+                    com.noop.analytics.StrainScorer.strain(hr, maxHR = hrMax, restingHR = rest, method = method, sex = profile.sex)
+                        ?.let { d.toString() to it }
+                }.getOrNull()
+            }.toMap()
+        }
+        if (found.isNotEmpty()) {
+            // Rare-event evidence: a stored day without its Effort is the bug this net hides.
+            runCatching {
+                vm.ble.externalLog("wx effort fallback days=" + found.entries.joinToString(",") {
+                    "${it.key}:${String.format(java.util.Locale.US, "%.1f", it.value)}" } + " (stored row had no strain)")
+            }
+            out = out + found
+        }
+    }
+    return out
 }
