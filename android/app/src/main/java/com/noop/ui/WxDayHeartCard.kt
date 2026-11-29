@@ -133,7 +133,9 @@ internal fun WxDayHeartCard(
         }
     }
     val scored = data?.stressHours?.mapNotNull { it.level }.orEmpty()
-    val stressNow = data?.stressHours?.lastOrNull { it.level != null }?.level
+    // Today: the latest hour. A past day: the day's mean, not its last hour (often a calm 0 at night).
+    val stressNow = if (date == LocalDate.now()) data?.stressHours?.lastOrNull { it.level != null }?.level
+        else data?.stressHours?.mapNotNull { it.level }?.takeIf { it.isNotEmpty() }?.average()
 
     WxCard(onClick = onOpenStress) {
         WxCardHeader(

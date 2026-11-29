@@ -409,7 +409,8 @@ internal fun WxTodayScreen(vm: AppViewModel, onOpen: (WxTodayTarget) -> Unit) {
             val week = (6 downTo 0).map { selectedDate.minusDays(it.toLong()) }
             val byKey = history.associateBy { it.day }
             val recSeries = week.map { byKey[it.toString()]?.recovery }
-            val effSeries = week.map { d -> byKey[d.toString()]?.strain?.let { UnitFormatter.effortValue(it, effortScale) } }
+            // A day without an Effort draws as 0, so the line runs through every day (by the owner's choice).
+            val effSeries = week.map { d -> UnitFormatter.effortValue(byKey[d.toString()]?.strain ?: 0.0, effortScale) }
             val effMax = UnitFormatter.effortValue(100.0, effortScale)
             WxCard {
                 WxCardHeader(uiString(R.string.wx_effort_and_recovery), uiString(R.string.wx_last_7_days))
