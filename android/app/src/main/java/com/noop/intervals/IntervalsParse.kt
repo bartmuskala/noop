@@ -79,6 +79,9 @@ object IntervalsParse {
         /** Midpoint of a power target in watts or %FTP, to draw the plan's profile. */
         val level: Double? = null,
         val levelUnits: String? = null,
+        /** The power target's low and high ends, in [levelUnits]. */
+        val levelLow: Double? = null,
+        val levelHigh: Double? = null,
     )
 
     /**
@@ -89,7 +92,9 @@ object IntervalsParse {
     fun steps(workoutDoc: String?): List<Step> {
         val doc = workoutDoc?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return emptyList()
         val out = ArrayList<Step>()
+        var lo: Double? = null; var hi: Double? = null
         fun target(o: JSONObject): Triple<String?, Double?, String?> {
+            lo = null; hi = null
             for (key in listOf("power", "hr", "pace", "cadence")) {
                 val t = o.optJSONObject(key) ?: continue
                 val u = t.optString("units")
@@ -102,13 +107,14 @@ object IntervalsParse {
                     "%pace" -> "% pace"; "rpm" -> " rpm"; "s/km", "/km" -> " s/km"; else -> if (u.isBlank()) "" else " $u"
                 }
                 val mid = if (v != null && m != null) (v + m) / 2 else v ?: m
+                if (key == "power") { lo = v ?: m; hi = m ?: v }
                 return Triple(range + unit, if (key == "power") mid else null, if (key == "power") u.lowercase() else null)
             }
             return Triple(null, null, null)
         }
         fun one(o: JSONObject, reps: Int, first: Boolean, size: Int): Step {
             val (t, lvl, lu) = target(o)
-            return Step(o.num("duration"), o.num("distance"), t, o.str("text"), reps, first, size, lvl, lu)
+            return Step(o.num("duration"), o.num("distance"), t, o.str("text"), reps, first, size, lvl, lu, lo, hi)
         }
         val steps = doc.optJSONArray("steps") ?: return emptyList()
         for (i in 0 until steps.length()) {

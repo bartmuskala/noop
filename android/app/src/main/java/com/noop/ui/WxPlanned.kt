@@ -128,11 +128,25 @@ internal fun WxUpcomingPlansCard(events: List<IntervalsParse.Event>, onOpen: (In
     }
 }
 
-/** The rider's FTP as intervals.icu last scored a ride with, for turning watt targets into % FTP. */
+/**
+ * The rider's FTP for plan targets: JOIN's (the plans come from JOIN, and it scores them against its
+ * own FTP), else the one intervals.icu last scored a ride with.
+ */
 @Composable
 internal fun rememberWxFtp(): Double? {
     val ctx = LocalContext.current
-    return remember { IntervalsStore.activities(ctx).sortedByDescending { it.startLocal }.firstNotNullOfOrNull { it.ftp } }
+    return remember {
+        com.noop.intervals.JoinKeyStore.ftp(ctx)
+            ?: IntervalsStore.activities(ctx).sortedByDescending { it.startLocal }.firstNotNullOfOrNull { it.ftp }
+    }
+}
+
+/** A %FTP power target in watts with [ftp] ("150–175 W"); null for other targets or without an FTP. */
+internal fun wxStepWatts(s: IntervalsParse.Step, ftp: Double?): String? {
+    if (s.levelUnits != "%ftp" || ftp == null || ftp <= 0) return null
+    val lo = s.levelLow?.let { (it * ftp / 100).roundToInt() } ?: return null
+    val hi = s.levelHigh?.let { (it * ftp / 100).roundToInt() } ?: lo
+    return if (hi != lo) "$lo–$hi W" else "$lo W"
 }
 
 /** A step's power target as % FTP: as written for %FTP targets, from the FTP for watt targets. */
@@ -216,7 +230,10 @@ internal fun WxPlannedDetail(e: IntervalsParse.Event, onBack: () -> Unit) {
                         Text(s.durationS?.let { wxStepDuration(it) } ?: s.distanceM?.let { "${it.roundToInt()} m" } ?: "",
                             style = WxType.bodyStrong.copy(fontSize = 13.sp), color = Wx.text, modifier = Modifier.width(72.dp))
                         Column(Modifier.weight(1f)) {
-                            s.target?.let { Text(it, style = WxType.body.copy(fontSize = 13.sp), color = Wx.textSoft) }
+                            s.target?.let { t ->
+                                Text(listOfNotNull(t, wxStepWatts(s, ftp)).joinToString(" · "),
+                                    style = WxType.body.copy(fontSize = 13.sp), color = Wx.textSoft)
+                            }
                             s.text?.let { Text(it, style = WxType.caption, color = Wx.textMuted) }
                         }
                     }

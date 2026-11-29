@@ -33,6 +33,9 @@ object JoinKeyStore {
     fun clear(ctx: Context) { prefs(ctx).edit().clear().apply() }
     fun lastRun(ctx: Context): Long = runCatching { prefs(ctx).getLong("lastRun", 0L) }.getOrDefault(0L)
     fun lastLine(ctx: Context): String? = runCatching { prefs(ctx).getString("lastLine", null) }.getOrNull()
+    /** The FTP JOIN scores its workouts against (`usingThresholdPower`), kept from the last sync. */
+    fun ftp(ctx: Context): Double? = runCatching { prefs(ctx).getFloat("ftp", 0f) }.getOrDefault(0f).toDouble().takeIf { it > 0 }
+    fun saveFtp(ctx: Context, ftp: Double) { prefs(ctx).edit().putFloat("ftp", ftp.toFloat()).apply() }
     fun record(ctx: Context, line: String) { prefs(ctx).edit().putLong("lastRun", System.currentTimeMillis()).putString("lastLine", line).apply() }
 }
 
@@ -140,7 +143,9 @@ object JoinSync {
             val path = "/athlete/${icu.athleteId()}/events"
             for ((ext, p) in planned) {
                 runCatching {
-                    val body = JoinMapping.payload(p, join.detail(p.workoutId))
+                    val detail = join.detail(p.workoutId)
+                    detail?.optDouble("usingThresholdPower")?.takeIf { !it.isNaN() && it > 0 }?.let { JoinKeyStore.saveFtp(ctx, it) }
+                    val body = JoinMapping.payload(p, detail)
                     val existing = ours[ext]
                     if (existing == null) { icu.send("POST", path, body.toString()); created++ }
                     else if (JoinMapping.hashOf(existing.optString("description")) == JoinMapping.hashOf(body.optString("description"))) unchanged++
