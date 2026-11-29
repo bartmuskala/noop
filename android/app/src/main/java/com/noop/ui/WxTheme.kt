@@ -80,6 +80,19 @@ internal object Wx {
         return androidx.compose.ui.graphics.lerp(ca, cb, ((v - a) / (b - a)).toFloat())
     }
 
+    /**
+     * Workout power zones in the colours riders know from indoor-training apps: grey below 60 % FTP,
+     * blue to 75, green to 89, yellow to 104, orange to 118, red above.
+     */
+    fun workoutZone(pctFtp: Double): Color = when {
+        pctFtp < 60 -> Color(0xFF8A8A8A)
+        pctFtp < 76 -> Color(0xFF338CFF)
+        pctFtp < 90 -> Color(0xFF59BF59)
+        pctFtp < 105 -> Color(0xFFFFCC3F)
+        pctFtp < 119 -> Color(0xFFFF6639)
+        else -> Color(0xFFFF330C)
+    }
+
     /** Stress band colour on the 0–3 scale. */
     fun stressColor(level: Double?): Color = when {
         level == null -> textDim

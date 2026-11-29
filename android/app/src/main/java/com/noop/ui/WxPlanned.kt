@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -127,9 +128,27 @@ internal fun WxUpcomingPlansCard(events: List<IntervalsParse.Event>, onOpen: (In
     }
 }
 
+/** The rider's FTP as intervals.icu last scored a ride with, for turning watt targets into % FTP. */
+@Composable
+internal fun rememberWxFtp(): Double? {
+    val ctx = LocalContext.current
+    return remember { IntervalsStore.activities(ctx).sortedByDescending { it.startLocal }.firstNotNullOfOrNull { it.ftp } }
+}
+
+/** A step's power target as % FTP: as written for %FTP targets, from the FTP for watt targets. */
+internal fun wxStepPct(s: IntervalsParse.Step, ftp: Double?): Double? {
+    val lvl = s.level ?: return null
+    return when (s.levelUnits) {
+        "%ftp" -> lvl
+        "w" -> ftp?.takeIf { it > 0 }?.let { lvl / it * 100 }
+        else -> null
+    }
+}
+
 /** The plan's shape: one bar per step, width by duration, height by power target. */
 @Composable
 internal fun WxPlanProfile(steps: List<IntervalsParse.Step>, heightDp: Int = 80) {
+    val ftp = rememberWxFtp()
     // Repeats expanded so the profile shows every interval.
     val flat = remember(steps) {
         val out = ArrayList<IntervalsParse.Step>(); var i = 0
@@ -152,13 +171,7 @@ internal fun WxPlanProfile(steps: List<IntervalsParse.Step>, heightDp: Int = 80)
             val w = (size.width * ((s.durationS ?: 0.0) / total)).toFloat()
             val f = if (maxLevel != null && s.level != null) (s.level / maxLevel).coerceIn(0.15, 1.0) else 0.35
             val h = (size.height * f).toFloat()
-            val c = when {
-                s.level == null || maxLevel == null -> Wx.lineStrong
-                s.level / maxLevel > 0.9 -> Wx.zone5
-                s.level / maxLevel > 0.75 -> Wx.zone4
-                s.level / maxLevel > 0.6 -> Wx.zone3
-                else -> Wx.zone1
-            }
+            val c = wxStepPct(s, ftp)?.let { Wx.workoutZone(it) } ?: Wx.lineStrong
             drawRoundRect(c, Offset(x + 0.5f, size.height - h), Size((w - 1f).coerceAtLeast(1f), h), CornerRadius(2f))
             x += w
         }
@@ -172,6 +185,7 @@ internal fun WxPlannedDetail(e: IntervalsParse.Event, onBack: () -> Unit) {
     val done = icuPlanDone(e, acts)
     val d = runCatching { LocalDate.parse(e.day) }.getOrNull()
     val steps = remember(e.id) { IntervalsParse.steps(e.workoutDoc) }
+    val ftp = rememberWxFtp()
     WxPage(title = e.name ?: uiString(R.string.wx_workout),
         subtitle = listOfNotNull(d?.let { wxShortDate(it) }, uiString(if (done) R.string.wx_icu_done else R.string.wx_icu_not_ridden)).joinToString(" · "),
         onBack = onBack) {
@@ -193,7 +207,12 @@ internal fun WxPlannedDetail(e: IntervalsParse.Event, onBack: () -> Unit) {
                         Text(uiString(R.string.wx_icu_repeat, s.reps), style = WxType.bodyStrong.copy(fontSize = 13.sp), color = Wx.effort,
                             modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
                     }
-                    Row(Modifier.fillMaxWidth().padding(start = if (s.reps > 1) 12.dp else 0.dp, top = 3.dp, bottom = 3.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(start = if (s.reps > 1) 12.dp else 0.dp, top = 3.dp, bottom = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        // The step's zone colour, as in the profile above.
+                        Box(Modifier.size(width = 4.dp, height = 18.dp).clip(RoundedCornerShape(2.dp))
+                            .background(wxStepPct(s, ftp)?.let { Wx.workoutZone(it) } ?: Wx.lineStrong))
+                        Spacer(Modifier.width(8.dp))
                         Text(s.durationS?.let { wxStepDuration(it) } ?: s.distanceM?.let { "${it.roundToInt()} m" } ?: "",
                             style = WxType.bodyStrong.copy(fontSize = 13.sp), color = Wx.text, modifier = Modifier.width(72.dp))
                         Column(Modifier.weight(1f)) {
@@ -218,11 +237,9 @@ internal fun WxPlannedDetail(e: IntervalsParse.Event, onBack: () -> Unit) {
         val joinId = remember(e.id) { com.noop.intervals.JoinMapping.workoutIdOf(e.externalId) }
         if (joinId != null) WxButton(uiString(R.string.wx_icu_open_join), onClick = {
             val link = android.net.Uri.parse(com.noop.intervals.JoinMapping.workoutLink(joinId))
-            val inApp = Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .apply { join?.`package`?.let { setPackage(it) } }
-            runCatching { ctx.startActivity(inApp) }.onFailure {
-                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }
+            // Handed to Android exactly as a tapped link is (no package forced): aimed straight at the
+            // JOIN app, JOIN dropped the workout and showed its start screen.
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         })
         else if (join != null) WxButton(uiString(R.string.wx_icu_open_join), onClick = { runCatching { ctx.startActivity(join) } })
         else Text(uiString(R.string.wx_icu_join_missing), style = WxType.caption, color = Wx.textMuted, modifier = Modifier.padding(horizontal = 4.dp))
