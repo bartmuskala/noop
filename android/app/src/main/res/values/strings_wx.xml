@@ -144,6 +144,7 @@
     <string name="wx_icu_where">Both are on intervals.icu under Settings, Developer settings.</string>
     <string name="wx_intervals_icu">intervals.icu</string>
     <string name="wx_join_connect">Connect JOIN</string>
+    <string name="wx_join_expired">JOIN plan not synced: connect JOIN again</string>
     <string name="wx_join_intro">Copies your planned JOIN workouts for the next 14 days into your intervals.icu calendar, with their intervals as % of FTP. Connect once by approving the sign-in in your JOIN account; it then runs every time you open the app.</string>
     <string name="wx_join_remove">Disconnect JOIN</string>
     <string name="wx_join_title">JOIN plan</string>

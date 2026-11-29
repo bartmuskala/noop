@@ -174,7 +174,8 @@ internal fun rememberWxSessions(vm: AppViewModel): List<WorkoutRow> {
         IcuSyncScope.launch {
             // TrainingPeaks plan → intervals.icu first (when set up), so the sync below picks it up.
             // Short gates: each open syncs, a quick tab switch or screen rotation does not.
-            com.noop.intervals.TpSync.runIfStale(ctx.applicationContext, OPEN_SYNC_GAP_MS)
+            // Plans come from JOIN only; the TrainingPeaks bridge is retired (its events removed once).
+            com.noop.intervals.TpSync.retireOnce(ctx.applicationContext)
             com.noop.intervals.JoinSync.runIfStale(ctx.applicationContext, OPEN_SYNC_GAP_MS)
             IntervalsSync.syncIfStale(ctx.applicationContext, OPEN_SYNC_GAP_MS)
             IcuEfforts.compute(vm, ctx.applicationContext, IntervalsStore.activities(ctx.applicationContext))

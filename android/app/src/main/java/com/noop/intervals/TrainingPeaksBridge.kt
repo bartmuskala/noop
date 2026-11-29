@@ -119,6 +119,35 @@ object TpSync {
 
     fun enabled(ctx: Context) = TpKeyStore.cookie(ctx) != null && IntervalsKeyStore.enabled(ctx) && IntervalsKeyStore.hasKey(ctx)
 
+    /**
+     * Fork: plans now come from JOIN only. Once, removes the events this bridge created from today on
+     * (external id `tp:…`; nothing else is touched) and forgets the TrainingPeaks cookie, so a JOIN
+     * session and its TrainingPeaks copy never sit twice on one day.
+     */
+    suspend fun retireOnce(ctx: Context) = withContext(Dispatchers.IO) {
+        val prefs = com.noop.ui.NoopPrefs.of(ctx)
+        if (prefs.getBoolean(RETIRED_KEY, false)) return@withContext
+        if (!IntervalsKeyStore.enabled(ctx) || !IntervalsKeyStore.hasKey(ctx)) return@withContext
+        val key = IntervalsKeyStore.apiKey(ctx) ?: return@withContext
+        val ok = runCatching {
+            val icu = IntervalsClient(IntervalsKeyStore.athleteId(ctx), key)
+            val today = LocalDate.now()
+            val events = JSONArray(icu.events(today, today.plusDays(60)))
+            val path = "/athlete/${icu.athleteId()}/events"
+            for (i in 0 until events.length()) {
+                val e = events.optJSONObject(i) ?: continue
+                if (TpMapping.tpIdOf(e.optString("external_id")) != null) icu.send("DELETE", "$path/${e.optLong("id")}", null)
+            }
+        }.isSuccess
+        if (ok) {
+            TpKeyStore.clear(ctx)
+            prefs.edit().putBoolean(RETIRED_KEY, true).apply()
+            IntervalsSync.sync(ctx)
+        }
+    }
+
+    private const val RETIRED_KEY = "wx.tp.retired.v1"
+
     /** A run when connected and the last one is older than three hours. */
     suspend fun runIfStale(ctx: Context, maxAgeMs: Long = 3 * 3600_000L) {
         if (!enabled(ctx)) return

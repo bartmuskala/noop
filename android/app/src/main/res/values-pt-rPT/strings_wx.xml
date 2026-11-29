@@ -144,6 +144,7 @@
     <string name="wx_icu_where">Ambos estão no intervals.icu em Definições, Definições de programador.</string>
     <string name="wx_intervals_icu">intervals.icu</string>
     <string name="wx_join_connect">Ligar JOIN</string>
+    <string name="wx_join_expired">Plano JOIN não sincronizado: volte a ligar o JOIN</string>
     <string name="wx_join_intro">Copia os seus treinos planeados do JOIN dos próximos 14 dias para o calendário do intervals.icu, com os intervalos em % do FTP. Ligue uma vez aprovando o início de sessão na sua conta JOIN; depois corre sempre que abre a app.</string>
     <string name="wx_join_remove">Desligar JOIN</string>
     <string name="wx_join_title">Plano JOIN</string>

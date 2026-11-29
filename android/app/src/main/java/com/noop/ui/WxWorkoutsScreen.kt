@@ -146,12 +146,12 @@ internal fun WxWorkoutsScreen(vm: AppViewModel, onBack: (() -> Unit)?, onOpenFul
         val weekAgo = System.currentTimeMillis() / 1000L - 7 * 86_400L
         val week = sorted.filter { it.startTs >= weekAgo }
         // Summary: the calendar, the week and the month, then fitness, fatigue and form.
-        // The TrainingPeaks bridge stopped because its cookie expired: say so here, where the plan is missing.
-        val tpLine = remember(icuStatus.lastSync) { com.noop.intervals.TpKeyStore.lastLine(context) }
-        if (com.noop.intervals.TpKeyStore.cookie(context) != null && tpLine?.contains("cookie", ignoreCase = true) == true) {
+        // The JOIN bridge stopped because its session ended: say so here, where the plan is missing.
+        val joinLine = remember(icuStatus.lastSync) { com.noop.intervals.JoinKeyStore.lastLine(context) }
+        if (com.noop.intervals.JoinKeyStore.sid(context) != null && joinLine?.contains("session has ended", ignoreCase = true) == true) {
             WxCard(onClick = { onOpenIntervals() }) {
-                Text(uiString(R.string.wx_tp_expired), style = WxType.bodyStrong.copy(fontSize = 14.sp), color = Wx.recoveryLow)
-                Text(tpLine, style = WxType.caption, color = Wx.textMuted)
+                Text(uiString(R.string.wx_join_expired), style = WxType.bodyStrong.copy(fontSize = 14.sp), color = Wx.recoveryLow)
+                Text(joinLine, style = WxType.caption, color = Wx.textMuted)
             }
         }
         // Today's plan first: what it is and whether it has been ridden.

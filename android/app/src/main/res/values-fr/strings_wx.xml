@@ -144,6 +144,7 @@
     <string name="wx_icu_where">Les deux sont sur intervals.icu dans Paramètres, Paramètres développeur.</string>
     <string name="wx_intervals_icu">intervals.icu</string>
     <string name="wx_join_connect">Connecter JOIN</string>
+    <string name="wx_join_expired">Plan JOIN non synchronisé : reconnectez JOIN</string>
     <string name="wx_join_intro">Copie vos séances JOIN prévues des 14 prochains jours dans votre calendrier intervals.icu, avec les intervalles en % de la FTP. Connectez-vous une fois en approuvant la connexion dans votre compte JOIN ; ensuite cela s\'exécute à chaque ouverture de l\'app.</string>
     <string name="wx_join_remove">Déconnecter JOIN</string>
     <string name="wx_join_title">Plan JOIN</string>
