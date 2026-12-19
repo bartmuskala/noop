@@ -23,7 +23,7 @@ object EveningDoze {
     private const val MIN_DOZE_S = 15 * 60L              // the part before it held at least 15 min
     private const val MAX_DOZE_S = 150 * 60L             // … and at most 2.5 h
     private const val MIN_REST_S = 3 * 3600L             // the night after it is at least 3 h
-    private const val MAX_GAP_TO_NIGHT_S = 120 * 60L     // a separate doze ends within 2 h of the night
+    private const val MAX_GAP_TO_NIGHT_S = 4 * 3600L     // a separate doze ends within 4 h of the night
     private const val TAIL_S = 120 * 60L                 // … or within 2 h of the end of the data
     // A sick day is left alone: sleep already that day, or a night that runs on far past a normal one.
     private const val CUT_SLACK_S = 10 * 60L             // a session ending this close to the window end was cut
@@ -38,6 +38,16 @@ object EveningDoze {
     val recent: MutableMap<Long, Doze> = ConcurrentHashMap()
 
     fun key(start: Long): Long = start / 60
+
+    /**
+     * Whether a STORED row is a couch doze an earlier pass banked and this pass no longer produces: an
+     * evening onset, 15 min to 2.5 h long, and a stored night of at least 3 h starting within 4 h after it.
+     */
+    fun isStaleDozeRow(start: Long, end: Long, tz: Long, nights: List<Pair<Long, Long>>): Boolean {
+        if (key(start) in confirmed || end - start !in MIN_DOZE_S..MAX_DOZE_S) return false
+        if (!inEvening(SleepStageTotals.localSecOfDay(start, tz))) return false
+        return nights.any { (a, b) -> b - a >= MIN_REST_S && a - end in 0..MAX_GAP_TO_NIGHT_S }
+    }
 
     /** Part of the day-cache signature, so confirming a doze rescores the days it touches. */
     fun signature(): String = confirmed.sorted().joinToString(",").hashCode().toString()

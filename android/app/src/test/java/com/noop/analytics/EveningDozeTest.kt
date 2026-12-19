@@ -159,4 +159,22 @@ class EveningDozeTest {
         assertEquals(listOf(cutNight), kept)
         assertEquals(listOf(at(22, 3)), dozes.map { it.start })
     }
+
+    /** 11/12: a doze 20:35–21:35 with the night only at 23:37, just over two hours later. */
+    @Test
+    fun dozeTwoHoursBeforeTheNightIsDropped() {
+        val doze = session(seg(at(20, 35), at(21, 35), "light"))
+        val night = session(seg(at(23, 37), at(32, 20), "light"))
+        val (kept, dozes) = EveningDoze.apply(listOf(doze, night), tz, at(33, 0), confirmed = emptySet())
+        assertEquals(listOf(night), kept)
+        assertEquals(1, dozes.size)
+    }
+
+    @Test
+    fun staleStoredDozeRowIsRecognised() {
+        val nights = listOf(at(23, 33) to at(31, 14))
+        assertTrue(EveningDoze.isStaleDozeRow(at(20, 0), at(21, 0), tz, nights))
+        assertTrue(!EveningDoze.isStaleDozeRow(at(14, 0), at(15, 0), tz, nights)) // afternoon nap
+        assertTrue(!EveningDoze.isStaleDozeRow(at(20, 0), at(21, 0), tz, emptyList()))
+    }
 }

@@ -2976,18 +2976,23 @@ object IntelligenceEngine {
         keptStarts: Set<Long>, days: ClosedRange<String>, tzOffsetSeconds: Long, diag: (String) -> Unit,
     ) {
         val dozes = EveningDoze.recent.values.toList()
-        if (dozes.isEmpty()) return
         var removed = 0
         // Every computed source the Today chart and the Sleep tab merge, not only the active one, and a row
         // banked by an earlier pass whose bounds differ by a few minutes from this pass's doze.
         val ids = (listOf(computedId) + repo.computedSourceIds(computedId.removeSuffix("-noop"))).distinct()
-        for (id in ids) for (s in repo.sleepSessionsForDevice(id, windowStart, nowSeconds, 4000)) {
-            // A doze one day's window kept (its night cut off by midnight) but another dropped stays dropped.
+        val rows = ids.flatMap { repo.sleepSessionsForDevice(it, windowStart, nowSeconds, 4000) }
+        val nights = rows.map { it.effectiveStartTs to it.endTs }
+        for (s in rows) {
+            // A doze one day's window kept but another dropped stays dropped.
             if (s.userEdited || (s.startTs in keptStarts && dozes.none { it.start == s.startTs })) continue
             if (AnalyticsEngine.dayString(s.endTs, tzOffsetSeconds) !in days) continue
-            val doze = dozes.firstOrNull { d ->
+            val matchesDoze = dozes.any { d ->
                 kotlin.math.abs(s.startTs - d.start) <= 600 || (s.startTs >= d.start - 600 && s.endTs <= d.end + 600)
-            } ?: continue
+            }
+            // An older pass's doze row this pass no longer produces at all (its bounds have since moved).
+            val stale = s.startTs !in keptStarts &&
+                EveningDoze.isStaleDozeRow(s.effectiveStartTs, s.endTs, tzOffsetSeconds, nights)
+            if (!matchesDoze && !stale) continue
             repo.deleteSleepSessionRowOnly(s); removed++
         }
         if (removed > 0) diag("Evening doze: removed $removed couch doze session(s) from the nights.")
