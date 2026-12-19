@@ -2975,15 +2975,27 @@ object IntelligenceEngine {
         repo: WhoopRepository, computedId: String, windowStart: Long, nowSeconds: Long,
         keptStarts: Set<Long>, days: ClosedRange<String>, tzOffsetSeconds: Long, diag: (String) -> Unit,
     ) {
-        val dozeStarts = EveningDoze.recent.values.map { it.start }.toHashSet()
-        if (dozeStarts.isEmpty()) return
+        val dozes = EveningDoze.recent.values.toList()
+        if (dozes.isEmpty()) return
         var removed = 0
-        for (s in repo.sleepSessionsForDevice(computedId, windowStart, nowSeconds, 4000)) {
-            if (s.userEdited || s.startTs !in dozeStarts || s.startTs in keptStarts) continue
+        // Every computed source the Today chart and the Sleep tab merge, not only the active one, and a row
+        // banked by an earlier pass whose bounds differ by a few minutes from this pass's doze.
+        val ids = (listOf(computedId) + repo.computedSourceIds(computedId.removeSuffix("-noop"))).distinct()
+        for (id in ids) for (s in repo.sleepSessionsForDevice(id, windowStart, nowSeconds, 4000)) {
+            if (s.userEdited || s.startTs in keptStarts) continue
             if (AnalyticsEngine.dayString(s.endTs, tzOffsetSeconds) !in days) continue
+            val doze = dozes.firstOrNull { d ->
+                kotlin.math.abs(s.startTs - d.start) <= 600 || (s.startTs >= d.start - 600 && s.endTs <= d.end + 600)
+            } ?: continue
             repo.deleteSleepSessionRowOnly(s); removed++
         }
         if (removed > 0) diag("Evening doze: removed $removed couch doze session(s) from the nights.")
+        // Imported rows (a WHOOP export) are the wearer's own record and stay; say so when one covers a doze.
+        for (id in repo.importedSourceIds(computedId.removeSuffix("-noop"))) {
+            val left = repo.sleepSessionsForDevice(id, windowStart, nowSeconds, 4000)
+                .filter { s -> dozes.any { d -> s.startTs < d.end && d.start < s.endTs && s.endTs <= d.end + 600 } }
+            if (left.isNotEmpty()) diag("Evening doze: ${left.size} imported row(s) under $id cover a couch doze and stay.")
+        }
     }
 
     /** Names of the config-signature fields, in the exact order `dayCacheConfigSig` builds them.
