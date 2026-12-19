@@ -45,12 +45,32 @@ object EveningDoze {
      */
     fun isStaleDozeRow(start: Long, end: Long, tz: Long, nights: List<Pair<Long, Long>>): Boolean {
         if (key(start) in confirmed || end - start !in MIN_DOZE_S..MAX_DOZE_S) return false
+        if (unwell(start, tz, sickDays)) return false
         if (!inEvening(SleepStageTotals.localSecOfDay(start, tz))) return false
         return nights.any { (a, b) -> b - a >= MIN_REST_S && a - end in 0..MAX_GAP_TO_NIGHT_S }
     }
 
     /** Part of the day-cache signature, so confirming a doze rescores the days it touches. */
-    fun signature(): String = confirmed.sorted().joinToString(",").hashCode().toString()
+    fun signature(): String = (confirmed.sorted().joinToString(",") + "|" + sickDays.sorted().joinToString(","))
+        .hashCode().toString()
+
+    /** Days (yyyy-MM-dd) the journal logged sick, ill or a migraine: an evening nap is real on those. */
+    @Volatile var sickDays: Set<String> = emptySet()
+
+    /** Whether a journal question, answered yes, means the wearer was unwell that day. */
+    fun isSickQuestion(q: String): Boolean {
+        val k = q.lowercase()
+        return listOf("sick", " ill", "ill?", "migrain", "headache", "ziek", "hoofdpijn", "griep", "flu", "fever", "koorts")
+            .any { k.contains(it) }
+    }
+
+    /** The evening an onset at [start] belongs to (after midnight → the day before), and the day after. */
+    private fun unwell(start: Long, tz: Long, sick: Set<String>): Boolean {
+        if (sick.isEmpty()) return false
+        val sec = SleepStageTotals.localSecOfDay(start, tz)
+        val eveningOf = start - (if (sec < 12 * 3600L) 86_400L else 0L)
+        return AnalyticsEngine.dayString(eveningOf, tz) in sick || AnalyticsEngine.dayString(eveningOf + 86_400L, tz) in sick
+    }
 
     private fun inEvening(secOfDay: Long) = secOfDay >= EVENING_FROM_SEC || secOfDay < EVENING_TO_SEC
     private fun beforeBoutDeadline(secOfDay: Long) = secOfDay >= EVENING_FROM_SEC || secOfDay <= BOUT_END_LATEST_SEC
@@ -65,6 +85,7 @@ object EveningDoze {
         tzOffsetSeconds: Long,
         dataEnd: Long?,
         confirmed: Set<Long> = this.confirmed,
+        sick: Set<String> = this.sickDays,
         restage: (DetectedSleep) -> DetectedSleep = { it },
         trace: ((String) -> Unit)? = null,
     ): Pair<List<DetectedSleep>, List<Doze>> {
@@ -85,6 +106,7 @@ object EveningDoze {
             when {
                 key(s.start) in confirmed -> { note(s, "kept (confirmed)"); out += s; continue }
                 s.hrOnly -> { note(s, "kept (hr-only)"); out += s; continue }
+                unwell(s.start, tzOffsetSeconds, sick) -> { note(s, "kept (journal: sick or migraine)"); out += s; continue }
                 sleptBefore(s, sorted, tzOffsetSeconds) -> { note(s, "kept (slept earlier that day)"); out += s; continue }
             }
             val len = s.end - s.start

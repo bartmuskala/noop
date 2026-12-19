@@ -177,4 +177,18 @@ class EveningDozeTest {
         assertTrue(!EveningDoze.isStaleDozeRow(at(14, 0), at(15, 0), tz, nights)) // afternoon nap
         assertTrue(!EveningDoze.isStaleDozeRow(at(20, 0), at(21, 0), tz, emptyList()))
     }
+
+    /** The journal logged a migraine that day: the evening nap is real and stays. */
+    @Test
+    fun journalSickOrMigraineDayKeepsTheEveningNap() {
+        val doze = session(seg(at(20, 35), at(21, 35), "light"))
+        val night = session(seg(at(23, 37), at(32, 20), "light"))
+        val evening = AnalyticsEngine.dayString(at(20, 35), tz)
+        val (kept, dozes) = EveningDoze.apply(listOf(doze, night), tz, at(33, 0), confirmed = emptySet(), sick = setOf(evening))
+        assertEquals(listOf(doze, night), kept)
+        assertTrue(dozes.isEmpty())
+        assertTrue(EveningDoze.isSickQuestion("Did you feel sick or ill?"))
+        assertTrue(EveningDoze.isSickQuestion("Migraine"))
+        assertTrue(!EveningDoze.isSickQuestion("Did you drink any alcohol?"))
+    }
 }

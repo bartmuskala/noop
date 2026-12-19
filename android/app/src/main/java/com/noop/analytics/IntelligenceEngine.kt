@@ -531,6 +531,7 @@ object IntelligenceEngine {
                     stepsMotionCachePersisted = raw
                 }
             }
+            loadSickDays(repo, importedDeviceId)
             val (out, healed) = analyzeRecentOnCpu(repo, profile, maxDays, importedDeviceId, maxHROverride,
                 nowSeconds, ownerSource, manualStepCoefficient, persistStepsCalibration, baselineEpoch,
                 recoveryEpoch, diag, useExperimentalSleepV2, useMotionAwareWake, sleepTraceSink, recoveryTraceSink,
@@ -2967,6 +2968,16 @@ object IntelligenceEngine {
     internal fun sleepReadWindowEnd(dayStart: Long, nowLocalMidnight: Long, now: Long): Long {
         val nextMidnight = dayStart + SECONDS_PER_DAY
         return if (dayStart < nowLocalMidnight) nextMidnight else minOf(nextMidnight, now)
+    }
+
+    /** Fork: the journal days logged sick, ill or a migraine (in-app and imported), for [EveningDoze]. */
+    private suspend fun loadSickDays(repo: WhoopRepository, importedDeviceId: String) {
+        EveningDoze.sickDays = runCatching {
+            (repo.journal(importedDeviceId, "0000-01-01", "9999-12-31") +
+                repo.journal("noop-journal", "0000-01-01", "9999-12-31"))
+                .filter { it.answeredYes && EveningDoze.isSickQuestion(it.question) }
+                .map { it.day }.toSet()
+        }.getOrDefault(EveningDoze.sickDays)
     }
 
     /** Fork: deletes stored sessions that a recorded [EveningDoze] left out of the night (not banked again
