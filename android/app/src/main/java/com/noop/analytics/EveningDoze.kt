@@ -26,8 +26,8 @@ object EveningDoze {
     private const val MAX_GAP_TO_NIGHT_S = 120 * 60L     // a separate doze ends within 2 h of the night
     private const val TAIL_S = 120 * 60L                 // … or within 2 h of the end of the data
     // A sick day is left alone: sleep already that day, or a night that runs on far past a normal one.
-    private const val SLEPT_BEFORE_WINDOW_S = 12 * 3600L // other sleep ending in the 12 h before …
-    private const val SLEPT_BEFORE_MIN_S = 60 * 60L      // … adding up to an hour or more
+    private const val DAYTIME_FROM_SEC = 10 * 3600L      // daytime sleep from 10:00 that day …
+    private const val SLEPT_BEFORE_MIN_S = 60 * 60L      // … adding up to an hour or more (a sick day)
     private const val LONG_NIGHT_S = 10 * 3600L          // a night of 10 h or more after the doze
 
     /** Doze start keys (unix minutes) the wearer confirmed as real sleep. Set from prefs at start. */
@@ -74,16 +74,14 @@ object EveningDoze {
             when {
                 key(s.start) in confirmed -> { note(s, "kept (confirmed)"); out += s; continue }
                 s.hrOnly -> { note(s, "kept (hr-only)"); out += s; continue }
-                sleptBefore(s, sorted) -> { note(s, "kept (slept earlier that day)"); out += s; continue }
+                sleptBefore(s, sorted, tzOffsetSeconds) -> { note(s, "kept (slept earlier that day)"); out += s; continue }
             }
             val len = s.end - s.start
             // A short evening session of its own, followed by the night (or by the end of what we can see).
             if (len in MIN_DOZE_S..MAX_DOZE_S) {
-                val next = sorted.getOrNull(i + 1)
-                val nightFollows = next != null && next.start - s.end in 0..MAX_GAP_TO_NIGHT_S &&
-                    next.end - next.start in MIN_REST_S until LONG_NIGHT_S
-                val atTail = next == null && dataEnd != null && dataEnd - s.end in 0..TAIL_S
-                if (nightFollows || atTail) { note(s, "dropped (doze before the night)"); dozes += Doze(s.start, s.end, next?.start); continue }
+                val night = nightAfter(i, sorted, tzOffsetSeconds)
+                val atTail = i == sorted.lastIndex && dataEnd != null && dataEnd - s.end in 0..TAIL_S
+                if (night != null || atTail) { note(s, "dropped (doze before the night)"); dozes += Doze(s.start, s.end, night?.start); continue }
             }
             val trimmed = trimInside(s, tzOffsetSeconds)
             if (trimmed == null) { note(s, "kept (no couch wake bout)"); out += s; continue }
@@ -117,9 +115,29 @@ object EveningDoze {
     }
 
     /** Whether other sleep adding up to an hour or more ended in the 12 h before [s] (a sick or nap day). */
-    private fun sleptBefore(s: DetectedSleep, all: List<DetectedSleep>): Boolean =
-        all.filter { it !== s && it.end <= s.start && s.start - it.end <= SLEPT_BEFORE_WINDOW_S }
-            .sumOf { it.end - it.start } >= SLEPT_BEFORE_MIN_S
+    private fun sleptBefore(s: DetectedSleep, all: List<DetectedSleep>, tz: Long): Boolean {
+        // Only sleep inside that day's daytime counts: the previous night ending at 08:00, or another
+        // couch doze earlier in the evening, does not make the evening a sick day.
+        val startSec = SleepStageTotals.localSecOfDay(s.start, tz)
+        val midnight = s.start - startSec - (if (startSec < 12 * 3600L) 86_400L else 0L)
+        val from = midnight + DAYTIME_FROM_SEC
+        val to = midnight + EVENING_FROM_SEC
+        return all.filter { it !== s }.sumOf { maxOf(0L, minOf(it.end, to, s.start) - maxOf(it.start, from)) } >=
+            SLEPT_BEFORE_MIN_S
+    }
+
+    /** The first session after index [i] that is a real night, reached through evening dozes only. */
+    private fun nightAfter(i: Int, sorted: List<DetectedSleep>, tz: Long): DetectedSleep? {
+        var prevEnd = sorted[i].end
+        for (j in i + 1 until sorted.size) {
+            val n = sorted[j]
+            if (n.start - prevEnd > MAX_GAP_TO_NIGHT_S) return null
+            if (n.end - n.start in MIN_REST_S until LONG_NIGHT_S) return n
+            if (n.end - n.start > MAX_DOZE_S || !inEvening(SleepStageTotals.localSecOfDay(n.start, tz))) return null
+            prevEnd = maxOf(prevEnd, n.end)
+        }
+        return null
+    }
 
     /** The session from the end of its couch wake bout on, or null when it has none. */
     internal fun trimInside(s: DetectedSleep, tz: Long): DetectedSleep? {

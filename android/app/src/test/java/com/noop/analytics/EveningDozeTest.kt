@@ -137,4 +137,16 @@ class EveningDozeTest {
         assertEquals(at(23, 55), kept.single().start)
         assertEquals(listOf("doze check 22:30-07:00 510m wake=[23:40+15m] -> trimmed to 23:55"), lines)
     }
+
+    /** 11/12: last night until 08:47, then two couch dozes, then the night. Both dozes go. */
+    @Test
+    fun twoCouchDozesAfterANormalDayAreBothDropped() {
+        val lastNight = session(seg(at(-1, 45), at(8, 47), "light"))
+        val doze1 = session(seg(at(20, 35), at(21, 35), "light"))
+        val doze2 = session(seg(at(22, 3), at(23, 15), "light"))
+        val night = session(seg(at(23, 42), at(33, 33), "light"))
+        val (kept, dozes) = EveningDoze.apply(listOf(lastNight, doze1, doze2, night), tz, at(34, 0), confirmed = emptySet())
+        assertEquals(listOf(lastNight, night), kept)
+        assertEquals(listOf(at(20, 35), at(22, 3)), dozes.map { it.start })
+    }
 }
