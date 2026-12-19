@@ -41,6 +41,12 @@
     <string name="wx_calendar_age">Calendar age</string>
     <string name="wx_calories">Calories</string>
     <string name="wx_change_alarm">Change alarm</string>
+    <string name="wx_coach_empty_title">What do you want to know?</string>
+    <string name="wx_coach_intro">Ask about your recovery, effort, sleep and training, answered from your own numbers.</string>
+    <string name="wx_coach_open">Open the coach</string>
+    <string name="wx_coach_privacy">Only your question and a short summary of your numbers are sent to the provider.</string>
+    <string name="wx_coach_privacy_local">The coach only talks to the server address you set.</string>
+    <string name="wx_coach_title">Coach</string>
     <string name="wx_compared_to_previous">Compared to previous %1$s</string>
     <string name="wx_connect">Connect</string>
     <string name="wx_connect_to_arm">Connect your strap to arm it.</string>
@@ -58,6 +64,10 @@
     <string name="wx_distance">Distance</string>
     <string name="wx_disturbances">Disturbances</string>
     <string name="wx_dot_effort">bigger dot, higher Effort</string>
+    <string name="wx_doze_body">%1$s – %2$s looked like dozing off before going to bed, so it is not counted in this night. Were you really asleep?</string>
+    <string name="wx_doze_confirm">I was asleep</string>
+    <string name="wx_doze_dismiss">Right, not sleep</string>
+    <string name="wx_doze_title">Dozed off before bed?</string>
     <string name="wx_duration">Duration</string>
     <string name="wx_edit">Edit</string>
     <string name="wx_edit_questions">Edit questions</string>

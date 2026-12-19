@@ -117,7 +117,7 @@ fun CoachScreen(vm: CoachViewModel = viewModel(), onOpenSettings: () -> Unit = {
 // MARK: - Setup (no key saved)
 
 @Composable
-private fun CoachSetup(vm: CoachViewModel) {
+internal fun CoachSetup(vm: CoachViewModel) {
     val context = LocalContext.current
     val provider by vm.provider.collectAsStateWithLifecycle()
     val model by vm.model.collectAsStateWithLifecycle()
@@ -659,7 +659,7 @@ private fun ThinkingBubble() {
 internal val SUGGESTED_PROMPTS: List<String> get() = CoachPrompts.SUGGESTIONS
 
 @Composable
-private fun SuggestedPrompts(prompts: List<String>, onPick: (String) -> Unit) {
+internal fun SuggestedPrompts(prompts: List<String>, onPick: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Overline("Try asking")
         // Simple wrapped column of chips (one per row keeps long prompts readable).
@@ -918,7 +918,7 @@ internal fun CoachPrimaryButton(label: String, enabled: Boolean, onClick: () -> 
  * server, where the `EXTRA_PREFER_OFFLINE` this line used to name was a hint the platform could ignore.
  */
 @Composable
-private fun MicComposerRow(
+internal fun MicComposerRow(
     input: String,
     onInputChange: (String) -> Unit,
     sending: Boolean,
@@ -965,8 +965,8 @@ private fun MicComposerRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(Palette.surfaceOverlay)
-            .border(1.dp, Palette.hairline, RoundedCornerShape(18.dp))
+            .background(Wx.card)
+            .border(1.dp, Wx.line, RoundedCornerShape(18.dp))
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1107,7 +1107,7 @@ private fun SendButton(enabled: Boolean, sending: Boolean, onClick: () -> Unit) 
 // MARK: - Privacy note (one line)
 
 @Composable
-private fun PrivacyNote(local: Boolean = false) {
+internal fun PrivacyNote(local: Boolean = false) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,

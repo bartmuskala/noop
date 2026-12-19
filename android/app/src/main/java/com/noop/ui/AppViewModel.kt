@@ -2091,6 +2091,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun forkScoringUpgrade() {
         val prefs = NoopPrefs.of(appContext)
+        // Fork: the JOIN bridge's lines (completed-workout uploads) go to the strap log.
+        com.noop.intervals.JoinSync.logSink = { line -> ble.externalLog(line) }
         com.noop.analytics.AnalyticsEngine.wholeNightMeanRHR = prefs.getBoolean(KEY_WHOLE_NIGHT_RHR, true)
         installFitnessInputs()
         if (!prefs.getBoolean(FORK_VITALS_KEY, false)) {
@@ -3202,6 +3204,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         NoopPrefs.setBanisterEffort(appContext, enabled)
         viewModelScope.launch { rescoreAfterEdit() }
     }
+
+    /** Fork: the wearer says a left-out couch doze was real sleep; count it and rescore. */
+    fun confirmEveningDoze(start: Long) {
+        EveningDozePrefs.confirm(appContext, start)
+        viewModelScope.launch { rescoreAfterEdit() }
+    }
+
+    /** Fork: the wearer agrees the couch doze was not sleep; stop asking. */
+    fun dismissEveningDoze(start: Long) = EveningDozePrefs.dismiss(appContext, start)
 
     /** Change the shared boundary used by additive daily metrics and immediately rebuild affected rows. */
     fun setDayCycleMode(mode: com.noop.analytics.DayCycleMode) {

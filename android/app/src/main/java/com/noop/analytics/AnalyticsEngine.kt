@@ -477,6 +477,8 @@ object AnalyticsEngine {
         // Threaded rather than read from a global so this stays a pure function, and defaulted so every
         // existing caller and test is byte-identical.
         effortMethod: StrainScorer.Method = StrainScorer.Method.EDWARDS,
+        // Fork: leave a couch doze before bed out of the night (see [EveningDoze]). Off for pure callers.
+        applyEveningDoze: Boolean = false,
     ): DayResult {
 
         // Precompute the day's UTC bounds ONCE (#996). isoDay is a FIXED-UTC formatter, so
@@ -501,10 +503,24 @@ object AnalyticsEngine {
         // night-window stream the caller passed for the rest of this analysis; the pass self-gates on its
         // observed density, so an empty/sparse `steps` (e.g. a WHOOP 4.0, which never emits a step sample
         // at all) is a no-op regardless of `useMotionAwareWake`.
-        val refinedSessions = if (useMotionAwareWake) {
+        val motionRefined = if (useMotionAwareWake) {
             detectedSessions.map { WakeMotionRefinement.refine(it, gravity, steps) }
         } else {
             detectedSessions
+        }
+        // Fork: a couch doze before going up to bed is left out unless the wearer confirmed it.
+        val refinedSessions = if (!applyEveningDoze) motionRefined else {
+            val rrSortedDoze by lazy { rr.sortedBy { it.ts } }
+            val (kept, dozes) = EveningDoze.apply(
+                motionRefined, tzOffsetSeconds, hr.maxOfOrNull { it.ts.toLong() },
+            ) { s ->
+                s.copy(
+                    restingHR = SleepStager.sessionRestingHR(s.start, s.end, hr),
+                    avgHRV = SleepStager.sessionAvgHRV(s.start, s.end, rrSortedDoze),
+                )
+            }
+            EveningDoze.record(dozes)
+            kept
         }
         // #804 Fix A: fold in the caller's device-provided hypnogram (see [providedSleep]). Empty = the
         // byte-identical motion-only path. Otherwise enrich each provided session's nightly restingHR/avgHRV

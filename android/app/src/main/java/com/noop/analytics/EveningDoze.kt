@@ -1,0 +1,104 @@
+package com.noop.analytics
+
+import java.util.concurrent.ConcurrentHashMap
+
+// MARK: - Evening doze on the couch (fork)
+//
+// Dozing off in front of the TV, then getting up to go to bed, reads to the stager as an early sleep
+// onset: either one session that starts at the couch with a wake bout where the wearer walked upstairs
+// (gaps under the merge threshold are folded in), or a short evening session of its own followed by the
+// real night. For this wearer that is almost never real sleep they want counted, so by default the couch
+// part is left out: the session starts after the wake bout, or the short evening session is dropped.
+// The Sleep tab offers the trimmed part back ("I was asleep"), which is kept in [confirmed] and makes the
+// next pass keep it. Night wakes after 01:30 (picking someone up at 2am) are never touched.
+
+object EveningDoze {
+    /** A couch doze left out of the night: [start, end) is the part not counted, [nightStart] where the night now starts. */
+    data class Doze(val start: Long, val end: Long, val nightStart: Long?)
+
+    private const val EVENING_FROM_SEC = 19 * 3600L      // a doze starts from 19:00 local …
+    private const val EVENING_TO_SEC = 30 * 60L          // … up to 00:30 local
+    private const val BOUT_END_LATEST_SEC = 90 * 60L     // the walk to bed ends by 01:30 local
+    private const val MIN_WAKE_BOUT_S = 8 * 60L          // going upstairs: at least 8 min awake
+    private const val MIN_DOZE_S = 15 * 60L              // the part before it held at least 15 min
+    private const val MAX_DOZE_S = 150 * 60L             // … and at most 2.5 h
+    private const val MIN_REST_S = 3 * 3600L             // the night after it is at least 3 h
+    private const val MAX_GAP_TO_NIGHT_S = 120 * 60L     // a separate doze ends within 2 h of the night
+    private const val TAIL_S = 120 * 60L                 // … or within 2 h of the end of the data
+
+    /** Doze start keys (unix minutes) the wearer confirmed as real sleep. Set from prefs at start. */
+    @Volatile var confirmed: Set<Long> = emptySet()
+
+    /** Dozes left out by the last passes, by their start minute, for the Sleep tab. */
+    val recent: MutableMap<Long, Doze> = ConcurrentHashMap()
+
+    fun key(start: Long): Long = start / 60
+
+    /** Part of the day-cache signature, so confirming a doze rescores the days it touches. */
+    fun signature(): String = confirmed.sorted().joinToString(",").hashCode().toString()
+
+    private fun inEvening(secOfDay: Long) = secOfDay >= EVENING_FROM_SEC || secOfDay < EVENING_TO_SEC
+    private fun beforeBoutDeadline(secOfDay: Long) = secOfDay >= EVENING_FROM_SEC || secOfDay <= BOUT_END_LATEST_SEC
+
+    /**
+     * The sessions with couch dozes left out, plus what was left out. [dataEnd] is the last timestamp the
+     * window holds (a short evening session right before it may be followed by a night it cannot see).
+     * [restage] recomputes a trimmed session's resting HR / HRV over its new bounds.
+     */
+    fun apply(
+        sessions: List<DetectedSleep>,
+        tzOffsetSeconds: Long,
+        dataEnd: Long?,
+        confirmed: Set<Long> = this.confirmed,
+        restage: (DetectedSleep) -> DetectedSleep = { it },
+    ): Pair<List<DetectedSleep>, List<Doze>> {
+        val sorted = sessions.sortedBy { it.start }
+        val out = ArrayList<DetectedSleep>(); val dozes = ArrayList<Doze>()
+        for ((i, s) in sorted.withIndex()) {
+            if (key(s.start) in confirmed || s.hrOnly) { out += s; continue }
+            val startSec = SleepStageTotals.localSecOfDay(s.start, tzOffsetSeconds)
+            if (!inEvening(startSec)) { out += s; continue }
+            val len = s.end - s.start
+            // A short evening session of its own, followed by the night (or by the end of what we can see).
+            if (len in MIN_DOZE_S..MAX_DOZE_S) {
+                val next = sorted.getOrNull(i + 1)
+                val nightFollows = next != null && next.start - s.end in 0..MAX_GAP_TO_NIGHT_S && next.end - next.start >= MIN_REST_S
+                val atTail = next == null && dataEnd != null && dataEnd - s.end in 0..TAIL_S
+                if (nightFollows || atTail) { dozes += Doze(s.start, s.end, next?.start); continue }
+            }
+            val trimmed = trimInside(s, tzOffsetSeconds)
+            if (trimmed == null) { out += s; continue }
+            dozes += Doze(s.start, trimmed.start, trimmed.start)
+            out += restage(trimmed)
+        }
+        return out to dozes
+    }
+
+    /** The session from the end of its couch wake bout on, or null when it has none. */
+    internal fun trimInside(s: DetectedSleep, tz: Long): DetectedSleep? {
+        // Contiguous wake bouts, in order.
+        val bouts = ArrayList<Pair<Long, Long>>()
+        for (seg in s.stages.sortedBy { it.start }) {
+            if (!SleepStageVocabulary.isWake(seg.stage)) continue
+            val last = bouts.lastOrNull()
+            if (last != null && seg.start - last.second <= 60) bouts[bouts.size - 1] = last.first to maxOf(last.second, seg.end)
+            else bouts += seg.start to seg.end
+        }
+        val bout = bouts.lastOrNull { (a, b) ->
+            b - a >= MIN_WAKE_BOUT_S &&
+                a - s.start in MIN_DOZE_S..MAX_DOZE_S &&
+                s.end - b >= MIN_REST_S &&
+                beforeBoutDeadline(SleepStageTotals.localSecOfDay(b, tz))
+        } ?: return null
+        val cut = bout.second
+        val stages = s.stages.filter { it.end > cut }.map { it.copy(start = maxOf(it.start, cut)) }
+        // The part before the bout must have held real sleep, not just a long sleep-onset latency.
+        val asleepBefore = s.stages.filter { it.start < bout.first && !SleepStageVocabulary.isWake(it.stage) }
+            .sumOf { minOf(it.end, bout.first) - it.start }
+        if (asleepBefore < MIN_DOZE_S) return null
+        return s.copy(start = cut, stages = stages, efficiency = SleepStager.efficiency(cut, s.end, stages))
+    }
+
+    /** Records the dozes one pass left out, so the Sleep tab can offer them back. */
+    fun record(dozes: List<Doze>) { for (d in dozes) recent[key(d.start)] = d }
+}

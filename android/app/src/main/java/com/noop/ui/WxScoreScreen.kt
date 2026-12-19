@@ -555,6 +555,9 @@ private fun WxSleepTab(
             Text(uiString(R.string.wx_stage_avg_note), style = WxType.caption, color = Wx.textDim, modifier = Modifier.padding(top = 4.dp))
         }
 
+        // Fork: a couch doze before bed that was left out of this night; the wearer can put it back.
+        if (night != null) WxEveningDozeCard(vm, night.effectiveStartTs, night.endTs, is24h)
+
         // Efficiency: asleep against awake, and the wake events.
         WxCard {
             WxCardHeader(uiString(R.string.wx_efficiency), eff?.let { "${it.roundToInt()}%" })

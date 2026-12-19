@@ -90,8 +90,14 @@ class JoinClient(private val sid: String? = null) {
         }
     }
 
+    /** The flight text of the planner's calendar page (plan and completed workouts). */
+    fun calendarFlight(): String = JoinMapping.flight(get("/calendar"))
+
     /** The planned workouts the planner's calendar page carries. */
-    fun planned(): List<JoinMapping.Planned> = JoinMapping.planned(JoinMapping.flight(get("/calendar")))
+    fun planned(): List<JoinMapping.Planned> = JoinMapping.planned(calendarFlight())
+
+    /** The flight text of one completed activity's page (only read for the diagnostic line). */
+    fun activityFlight(id: Long): String = JoinMapping.flight(get("/activities/$id"))
 
     fun detail(workoutId: Long): JSONObject? = runCatching { JSONObject(get("/api/workouts/$workoutId")) }.getOrNull()
 }
@@ -101,6 +107,10 @@ object JoinSync {
     private val _status = MutableStateFlow(Status())
     val status: StateFlow<Status> = _status
     private val lock = kotlinx.coroutines.sync.Mutex()
+    /** Where the bridge writes its log lines (the strap log); set by the app at start. */
+    @Volatile var logSink: ((String) -> Unit)? = null
+    private fun log(line: String) { runCatching { logSink?.invoke("JOIN: $line") } }
+    @Volatile private var activityKeysLogged = false
 
     fun enabled(ctx: Context) = JoinKeyStore.sid(ctx) != null && IntervalsKeyStore.enabled(ctx) && IntervalsKeyStore.hasKey(ctx)
 
@@ -127,10 +137,13 @@ object JoinSync {
     private suspend fun runLocked(ctx: Context, sid: String, key: String, days: Long): Boolean {
         _status.value = Status(running = true)
         var created = 0; var updated = 0; var deleted = 0; var unchanged = 0; val errors = ArrayList<String>()
+        var calendar: String? = null; var doneAdded = 0
         val result = runCatching {
             val join = JoinClient(sid)
             val today = LocalDate.now(); val end = today.plusDays(days)
-            val planned = join.planned().filter { it.date >= today.toString() && it.date <= end.toString() }
+            val flight = join.calendarFlight()
+            calendar = flight
+            val planned = JoinMapping.planned(flight).filter { it.date >= today.toString() && it.date <= end.toString() }
                 .associateBy { JoinMapping.externalId(it) }
             val icu = IntervalsClient(IntervalsKeyStore.athleteId(ctx), key)
             val events = JSONArray(icu.events(today, end))
@@ -158,14 +171,48 @@ object JoinSync {
                     .onFailure { errors += "delete ${e.optString("name")}: ${it.message}" }
             }
         }
+        // Completed JOIN workouts intervals.icu does not hold yet (see JoinCompleted).
+        calendar?.let { flight ->
+            runCatching { doneAdded = uploadCompleted(ctx, flight, key) }
+                .onFailure { errors += "completed: ${it.message}"; log("completed upload failed: ${it.message}") }
+        }
         val line = result.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
             ?: "$created new, $updated updated, $deleted removed, $unchanged unchanged" +
+                (if (doneAdded > 0) ", $doneAdded done workout(s) added" else "") +
                 if (errors.isNotEmpty()) " · ${errors.size} failed: ${errors.first()}" else ""
         val ok = result.isSuccess && errors.isEmpty()
         JoinKeyStore.record(ctx, line)
         _status.value = Status(running = false, line = line, error = !ok)
         // Pull the updated calendar into the phone's cache.
-        if (result.isSuccess && (created + updated + deleted) > 0) IntervalsSync.sync(ctx)
+        if (result.isSuccess && (created + updated + deleted + doneAdded) > 0) IntervalsSync.sync(ctx)
         return ok
+    }
+
+    /** Adds the completed JOIN workouts of the last [days] days that intervals.icu lacks; returns how many. */
+    private fun uploadCompleted(ctx: Context, flight: String, key: String, days: Long = 10): Int {
+        val today = LocalDate.now(); val since = today.minusDays(days)
+        val all = JoinCompleted.completed(flight)
+        val done = all.filter { it.date >= since.toString() && it.date <= today.toString() }
+        log("completed in calendar: ${all.size}, last $days days: ${done.size}" +
+            (done.firstOrNull()?.let { " · fields ${it.keys.joinToString(",")}" } ?: ""))
+        if (done.isEmpty()) return 0
+        val icu = IntervalsClient(IntervalsKeyStore.athleteId(ctx), key)
+        val acts = JSONArray(icu.activities(since, today))
+        var added = 0
+        for (d in done) {
+            if (JoinCompleted.alreadyThere(d, acts)) continue
+            if (!activityKeysLogged) {
+                activityKeysLogged = true
+                runCatching { JoinClient(JoinKeyStore.sid(ctx)).activityFlight(d.id) }.onSuccess { page ->
+                    val names = Regex(""""([A-Za-z][A-Za-z0-9_]{1,40})":""").findAll(page)
+                        .map { it.groupValues[1] }.distinct().take(120).toList()
+                    log("activity page fields (${page.length} chars): ${names.joinToString(",")}")
+                }.onFailure { log("activity page not read: ${it.message}") }
+            }
+            icu.send("POST", "/athlete/${icu.athleteId()}/activities/manual", JoinCompleted.payload(d).toString())
+            added++
+            log("added ${d.date} ${d.name} (${d.durationS?.div(60) ?: "?"} min, load ${d.load?.let { Math.round(it) } ?: "?"}) to intervals.icu")
+        }
+        return added
     }
 }

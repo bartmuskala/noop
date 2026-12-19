@@ -41,6 +41,12 @@
     <string name="wx_calendar_age">Âge civil</string>
     <string name="wx_calories">Calories</string>
     <string name="wx_change_alarm">Modifier l’alarme</string>
+    <string name="wx_coach_empty_title">Que veux-tu savoir ?</string>
+    <string name="wx_coach_intro">Pose tes questions sur ta récupération, ton effort, ton sommeil et ton entraînement, avec tes propres chiffres.</string>
+    <string name="wx_coach_open">Ouvrir le coach</string>
+    <string name="wx_coach_privacy">Seules ta question et un court résumé de tes chiffres sont envoyés au fournisseur.</string>
+    <string name="wx_coach_privacy_local">Le coach ne parle qu\'à l\'adresse de serveur que tu as définie.</string>
+    <string name="wx_coach_title">Coach</string>
     <string name="wx_compared_to_previous">Comparé à la période précédente (%1$s)</string>
     <string name="wx_connect">Connecter</string>
     <string name="wx_connect_to_arm">Connectez votre bracelet pour l\'armer.</string>
@@ -58,6 +64,10 @@
     <string name="wx_distance">Distance</string>
     <string name="wx_disturbances">Perturbations</string>
     <string name="wx_dot_effort">point plus grand, effort plus élevé</string>
+    <string name="wx_doze_body">%1$s – %2$s ressemblait à un assoupissement avant le coucher, donc ce n\'est pas compté dans cette nuit. Dormais-tu vraiment ?</string>
+    <string name="wx_doze_confirm">Je dormais</string>
+    <string name="wx_doze_dismiss">Exact, pas du sommeil</string>
+    <string name="wx_doze_title">Assoupi avant d\'aller au lit ?</string>
     <string name="wx_duration">Durée</string>
     <string name="wx_edit">Modifier</string>
     <string name="wx_edit_questions">Modifier les questions</string>

@@ -704,7 +704,11 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                 composable(Destination.Breathe.route) { BreatheScreen(viewModel) }
                 composable(Destination.Coach.route) {
                     // A normal push, so Back returns to the conversation (#2243).
-                    CoachScreen(onOpenSettings = { nav.navigate(Destination.CoachSettings.route) })
+                    // Fork: the Wx coach, reached from the chat button on every page.
+                    WxCoachScreen(
+                        onBack = { if (!nav.popBackStack()) nav.navigateTab(Destination.Today.route) },
+                        onOpenSettings = { nav.navigate(Destination.CoachSettings.route) },
+                    )
                 }
                 composable(Destination.CoachSettings.route) {
                     // The SAME CoachViewModel the conversation is using, not a fresh one.
@@ -971,6 +975,20 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
         // TalkBack could focus a bar nobody can see and a tap could land on a control that is not there.
         // Dropping it at the end of the animation removes both. Safe precisely because it is an overlay —
         // it reserves no space, so composing or not composing it never reflows content.
+        // Fork: the coach is one tap away from every page.
+        if (currentRoute != Destination.Coach.route && currentRoute != Destination.CoachSettings.route) {
+            WxCoachFab(
+                onClick = {
+                    if (!BottomBarStyleStore.coachEnabled) BottomBarStyleStore.setCoachEnabled(context, true)
+                    nav.navigate(Destination.Coach.route) { launchSingleTop = true }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .then(if (BottomBarStyleStore.overlay) Modifier.padding(bottom = barHeight * (1f - collapseTarget))
+                          else Modifier.navigationBarsPadding().padding(bottom = 84.dp))
+                    .padding(end = 16.dp, bottom = 12.dp),
+            )
+        }
         if (BottomBarStyleStore.overlay && barPresent) GlassBottomBar(
             current = current,
             onTabSelected = { dest -> nav.navigateTab(dest.route) },

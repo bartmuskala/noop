@@ -41,6 +41,12 @@
     <string name="wx_calendar_age">Kalenderalter</string>
     <string name="wx_calories">Kalorien</string>
     <string name="wx_change_alarm">Wecker ändern</string>
+    <string name="wx_coach_empty_title">Was möchtest du wissen?</string>
+    <string name="wx_coach_intro">Frag nach Erholung, Belastung, Schlaf und Training, beantwortet aus deinen eigenen Werten.</string>
+    <string name="wx_coach_open">Coach öffnen</string>
+    <string name="wx_coach_privacy">Nur deine Frage und eine kurze Zusammenfassung deiner Werte gehen an den Anbieter.</string>
+    <string name="wx_coach_privacy_local">Der Coach spricht nur mit der Serveradresse, die du festgelegt hast.</string>
+    <string name="wx_coach_title">Coach</string>
     <string name="wx_compared_to_previous">Verglichen mit vorheriger Periode (%1$s)</string>
     <string name="wx_connect">Verbinden</string>
     <string name="wx_connect_to_arm">Verbinde dein Band, um ihn zu stellen.</string>
@@ -58,6 +64,10 @@
     <string name="wx_distance">Distanz</string>
     <string name="wx_disturbances">Störungen</string>
     <string name="wx_dot_effort">größerer Punkt, höhere Belastung</string>
+    <string name="wx_doze_body">%1$s – %2$s sah nach Einnicken vor dem Zubettgehen aus und zählt daher nicht zu dieser Nacht. Hast du wirklich geschlafen?</string>
+    <string name="wx_doze_confirm">Ich habe geschlafen</string>
+    <string name="wx_doze_dismiss">Stimmt, kein Schlaf</string>
+    <string name="wx_doze_title">Vor dem Schlafengehen eingenickt?</string>
     <string name="wx_duration">Dauer</string>
     <string name="wx_edit">Bearbeiten</string>
     <string name="wx_edit_questions">Fragen bearbeiten</string>

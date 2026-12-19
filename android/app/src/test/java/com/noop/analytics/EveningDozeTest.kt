@@ -1,0 +1,104 @@
+package com.noop.analytics
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Fork: the couch doze before bed is left out of the night unless confirmed. */
+class EveningDozeTest {
+    private val tz = 3600L
+    private val day = 20_000L * 86_400L
+
+    /** Unix seconds for local [h]:[m] on the test day (h ≥ 24 runs into the next day). */
+    private fun at(h: Int, m: Int = 0): Long = day + h * 3600L + m * 60L - tz
+
+    private fun seg(a: Long, b: Long, stage: String) = StageSegment(a, b, stage)
+
+    private fun session(vararg segs: StageSegment) = DetectedSleep(
+        start = segs.first().start, end = segs.last().end, efficiency = 0.9,
+        stages = segs.toList(), restingHR = 50, avgHRV = 40.0,
+    )
+
+    /** 22:30 couch, 23:40–23:55 up to bed, then the night to 07:00. */
+    private val couchNight = session(
+        seg(at(22, 30), at(23, 40), "light"),
+        seg(at(23, 40), at(23, 55), "wake"),
+        seg(at(23, 55), at(27, 0), "light"),
+        seg(at(27, 0), at(31, 0), "deep"),
+    )
+
+    @Test
+    fun couchPartInsideOneSessionIsTrimmed() {
+        val (kept, dozes) = EveningDoze.apply(listOf(couchNight), tz, at(31, 0), confirmed = emptySet())
+        assertEquals(1, kept.size)
+        assertEquals(at(23, 55), kept[0].start)
+        assertEquals(at(31, 0), kept[0].end)
+        assertTrue(kept[0].stages.all { it.start >= at(23, 55) })
+        assertEquals(listOf(EveningDoze.Doze(at(22, 30), at(23, 55), at(23, 55))), dozes)
+    }
+
+    @Test
+    fun confirmedDozeIsKept() {
+        val (kept, dozes) = EveningDoze.apply(
+            listOf(couchNight), tz, at(31, 0), confirmed = setOf(EveningDoze.key(at(22, 30))),
+        )
+        assertEquals(at(22, 30), kept.single().start)
+        assertTrue(dozes.isEmpty())
+    }
+
+    @Test
+    fun separateEveningSessionBeforeTheNightIsDropped() {
+        val doze = session(seg(at(22, 0), at(23, 10), "light"))
+        val night = session(seg(at(23, 50), at(31, 0), "light"))
+        val (kept, dozes) = EveningDoze.apply(listOf(doze, night), tz, at(31, 0), confirmed = emptySet())
+        assertEquals(listOf(night), kept)
+        assertEquals(at(23, 50), dozes.single().nightStart)
+    }
+
+    @Test
+    fun eveningSessionAtTheEndOfTheWindowIsDropped() {
+        val doze = session(seg(at(22, 30), at(23, 20), "light"))
+        val (kept, _) = EveningDoze.apply(listOf(doze), tz, at(23, 59), confirmed = emptySet())
+        assertTrue(kept.isEmpty())
+    }
+
+    @Test
+    fun earlyEveningNapWithTheEveningStillAheadIsKept() {
+        val nap = session(seg(at(19, 30), at(20, 30), "light"))
+        val (kept, _) = EveningDoze.apply(listOf(nap), tz, at(23, 59), confirmed = emptySet())
+        assertEquals(listOf(nap), kept)
+    }
+
+    @Test
+    fun aWakeAtTwoInTheMorningIsNeverTrimmed() {
+        val night = session(
+            seg(at(23, 30), at(25, 50), "light"),
+            seg(at(25, 50), at(26, 40), "wake"),
+            seg(at(26, 40), at(31, 0), "light"),
+        )
+        assertNull(EveningDoze.trimInside(night, tz))
+    }
+
+    @Test
+    fun aShortWakeSoonAfterBedIsNotACouchDoze() {
+        val night = session(
+            seg(at(23, 0), at(23, 40), "light"),
+            seg(at(23, 40), at(23, 44), "wake"),
+            seg(at(23, 44), at(31, 0), "light"),
+        )
+        assertNull(EveningDoze.trimInside(night, tz))
+    }
+
+    @Test
+    fun aNightThatStartsAfterHalfPastMidnightIsLeftAlone() {
+        val night = session(
+            seg(at(24, 40), at(25, 10), "light"),
+            seg(at(25, 10), at(25, 25), "wake"),
+            seg(at(25, 25), at(31, 0), "light"),
+        )
+        val (kept, dozes) = EveningDoze.apply(listOf(night), tz, at(31, 0), confirmed = emptySet())
+        assertEquals(listOf(night), kept)
+        assertTrue(dozes.isEmpty())
+    }
+}

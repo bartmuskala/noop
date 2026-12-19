@@ -41,6 +41,12 @@
     <string name="wx_calendar_age">Idade real</string>
     <string name="wx_calories">Calorias</string>
     <string name="wx_change_alarm">Alterar alarme</string>
+    <string name="wx_coach_empty_title">O que quer saber?</string>
+    <string name="wx_coach_intro">Pergunte sobre recuperação, esforço, sono e treino, com respostas a partir dos seus próprios números.</string>
+    <string name="wx_coach_open">Abrir o coach</string>
+    <string name="wx_coach_privacy">Só a sua pergunta e um breve resumo dos seus números são enviados ao fornecedor.</string>
+    <string name="wx_coach_privacy_local">O coach só fala com o endereço de servidor que definiu.</string>
+    <string name="wx_coach_title">Coach</string>
     <string name="wx_compared_to_previous">Comparado com o período anterior (%1$s)</string>
     <string name="wx_connect">Ligar</string>
     <string name="wx_connect_to_arm">Ligue a pulseira para a ativar.</string>
@@ -58,6 +64,10 @@
     <string name="wx_distance">Distância</string>
     <string name="wx_disturbances">Perturbações</string>
     <string name="wx_dot_effort">ponto maior, mais esforço</string>
+    <string name="wx_doze_body">%1$s – %2$s pareceu uma soneca antes de ir para a cama, por isso não conta nesta noite. Estava mesmo a dormir?</string>
+    <string name="wx_doze_confirm">Estava a dormir</string>
+    <string name="wx_doze_dismiss">Certo, não era sono</string>
+    <string name="wx_doze_title">Adormeceu antes de ir para a cama?</string>
     <string name="wx_duration">Duração</string>
     <string name="wx_edit">Editar</string>
     <string name="wx_edit_questions">Editar perguntas</string>
