@@ -123,4 +123,18 @@ class EveningDozeTest {
         )
         assertNull(EveningDoze.trimInside(night, tz))
     }
+
+    @Test
+    fun holeInHypnogramCountsAsTheWalkUpstairs() {
+        // The stager left 23:40–23:55 uncovered instead of staging it wake.
+        val holed = session(
+            seg(at(22, 30), at(23, 40), "light"),
+            seg(at(23, 55), at(27, 0), "light"),
+            seg(at(27, 0), at(31, 0), "deep"),
+        )
+        val lines = ArrayList<String>()
+        val (kept, _) = EveningDoze.apply(listOf(holed), tz, at(31, 0), confirmed = emptySet(), trace = { lines += it })
+        assertEquals(at(23, 55), kept.single().start)
+        assertEquals(listOf("doze check 22:30-07:00 510m wake=[23:40+15m] -> trimmed to 23:55"), lines)
+    }
 }

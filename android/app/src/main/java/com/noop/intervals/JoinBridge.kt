@@ -195,6 +195,14 @@ object JoinSync {
         val done = all.filter { it.date >= since.toString() && it.date <= today.toString() }
         log("completed in calendar: ${all.size}, last $days days: ${done.size}" +
             (done.firstOrNull()?.let { " · fields ${it.keys.joinToString(",")}" } ?: ""))
+        if (all.isEmpty()) {
+            // What the calendar does carry, so the next log shows where completed workouts live.
+            val types = Regex("\\\\?\"activityType\\\\?\":\\\\?\"([A-Za-z]+)").findAll(flight)
+                .groupingBy { it.groupValues[1] }.eachCount()
+            val statusKeys = Regex("\\\\?\"(status|completed|isCompleted|completedAt|state)\\\\?\":").findAll(flight)
+                .groupingBy { it.groupValues[1] }.eachCount()
+            log("calendar flight ${flight.length} chars · activityType $types · status keys $statusKeys")
+        }
         if (done.isEmpty()) return 0
         val icu = IntervalsClient(IntervalsKeyStore.athleteId(ctx), key)
         val acts = JSONArray(icu.activities(since, today))

@@ -513,12 +513,14 @@ object AnalyticsEngine {
             val rrSortedDoze by lazy { rr.sortedBy { it.ts } }
             val (kept, dozes) = EveningDoze.apply(
                 motionRefined, tzOffsetSeconds, hr.maxOfOrNull { it.ts.toLong() },
-            ) { s ->
-                s.copy(
-                    restingHR = SleepStager.sessionRestingHR(s.start, s.end, hr),
-                    avgHRV = SleepStager.sessionAvgHRV(s.start, s.end, rrSortedDoze),
-                )
-            }
+                restage = { s ->
+                    s.copy(
+                        restingHR = SleepStager.sessionRestingHR(s.start, s.end, hr),
+                        avgHRV = SleepStager.sessionAvgHRV(s.start, s.end, rrSortedDoze),
+                    )
+                },
+                trace = EveningDoze.traceSink?.let { { line: String -> EveningDoze.traceOnce("$day $line") } },
+            )
             EveningDoze.record(dozes)
             kept
         }

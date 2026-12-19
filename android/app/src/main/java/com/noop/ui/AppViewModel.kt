@@ -2094,6 +2094,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val prefs = NoopPrefs.of(appContext)
         // Fork: the JOIN bridge's lines (completed-workout uploads) go to the strap log.
         com.noop.intervals.JoinSync.logSink = { line -> ble.externalLog(line) }
+        com.noop.analytics.EveningDoze.traceSink = { line -> ble.externalLog(line) }
         com.noop.analytics.AnalyticsEngine.wholeNightMeanRHR = prefs.getBoolean(KEY_WHOLE_NIGHT_RHR, true)
         installFitnessInputs()
         if (!prefs.getBoolean(FORK_VITALS_KEY, false)) {

@@ -55,13 +55,27 @@ object EveningDoze {
         dataEnd: Long?,
         confirmed: Set<Long> = this.confirmed,
         restage: (DetectedSleep) -> DetectedSleep = { it },
+        trace: ((String) -> Unit)? = null,
     ): Pair<List<DetectedSleep>, List<Doze>> {
         val sorted = sessions.sortedBy { it.start }
         val out = ArrayList<DetectedSleep>(); val dozes = ArrayList<Doze>()
+        fun hm(ts: Long) = SleepStageTotals.localSecOfDay(ts, tzOffsetSeconds).let { "%02d:%02d".format(it / 3600, it / 60 % 60) }
+        fun note(s: DetectedSleep, verdict: String) = trace?.invoke(
+            "doze check ${hm(s.start)}-${hm(s.end)} ${(s.end - s.start) / 60}m wake=[" +
+                wakeBouts(s).filter { it.second - it.first >= 120 }
+                    .joinToString(" ") { "${hm(it.first)}+${(it.second - it.first) / 60}m" } + "] -> $verdict",
+        )
         for ((i, s) in sorted.withIndex()) {
-            if (key(s.start) in confirmed || s.hrOnly || sleptBefore(s, sorted)) { out += s; continue }
             val startSec = SleepStageTotals.localSecOfDay(s.start, tzOffsetSeconds)
-            if (!inEvening(startSec)) { out += s; continue }
+            if (!inEvening(startSec)) {
+                if (startSec in 16 * 3600L until EVENING_FROM_SEC) note(s, "kept (onset before 19:00)")
+                out += s; continue
+            }
+            when {
+                key(s.start) in confirmed -> { note(s, "kept (confirmed)"); out += s; continue }
+                s.hrOnly -> { note(s, "kept (hr-only)"); out += s; continue }
+                sleptBefore(s, sorted) -> { note(s, "kept (slept earlier that day)"); out += s; continue }
+            }
             val len = s.end - s.start
             // A short evening session of its own, followed by the night (or by the end of what we can see).
             if (len in MIN_DOZE_S..MAX_DOZE_S) {
@@ -69,14 +83,37 @@ object EveningDoze {
                 val nightFollows = next != null && next.start - s.end in 0..MAX_GAP_TO_NIGHT_S &&
                     next.end - next.start in MIN_REST_S until LONG_NIGHT_S
                 val atTail = next == null && dataEnd != null && dataEnd - s.end in 0..TAIL_S
-                if (nightFollows || atTail) { dozes += Doze(s.start, s.end, next?.start); continue }
+                if (nightFollows || atTail) { note(s, "dropped (doze before the night)"); dozes += Doze(s.start, s.end, next?.start); continue }
             }
             val trimmed = trimInside(s, tzOffsetSeconds)
-            if (trimmed == null) { out += s; continue }
+            if (trimmed == null) { note(s, "kept (no couch wake bout)"); out += s; continue }
+            note(s, "trimmed to ${hm(trimmed.start)}")
             dozes += Doze(s.start, trimmed.start, trimmed.start)
             out += restage(trimmed)
         }
         return out to dozes
+    }
+
+    /**
+     * Contiguous wake in [s], in order: wake segments, and holes in the hypnogram (time inside the
+     * session no segment covers, as when the stager bridges the walk upstairs), joined when they touch.
+     */
+    internal fun wakeBouts(s: DetectedSleep): List<Pair<Long, Long>> {
+        val spans = ArrayList<Pair<Long, Long>>()
+        var cursor = s.start
+        for (seg in s.stages.sortedBy { it.start }) {
+            if (seg.start - cursor >= 60) spans += cursor to seg.start            // a hole
+            if (SleepStageVocabulary.isWake(seg.stage)) spans += seg.start to seg.end
+            cursor = maxOf(cursor, seg.end)
+        }
+        if (s.stages.isNotEmpty() && s.end - cursor >= 60) spans += cursor to s.end
+        val bouts = ArrayList<Pair<Long, Long>>()
+        for ((a, b) in spans.sortedBy { it.first }) {
+            val last = bouts.lastOrNull()
+            if (last != null && a - last.second <= 60) bouts[bouts.size - 1] = last.first to maxOf(last.second, b)
+            else bouts += a to b
+        }
+        return bouts
     }
 
     /** Whether other sleep adding up to an hour or more ended in the 12 h before [s] (a sick or nap day). */
@@ -86,14 +123,7 @@ object EveningDoze {
 
     /** The session from the end of its couch wake bout on, or null when it has none. */
     internal fun trimInside(s: DetectedSleep, tz: Long): DetectedSleep? {
-        // Contiguous wake bouts, in order.
-        val bouts = ArrayList<Pair<Long, Long>>()
-        for (seg in s.stages.sortedBy { it.start }) {
-            if (!SleepStageVocabulary.isWake(seg.stage)) continue
-            val last = bouts.lastOrNull()
-            if (last != null && seg.start - last.second <= 60) bouts[bouts.size - 1] = last.first to maxOf(last.second, seg.end)
-            else bouts += seg.start to seg.end
-        }
+        val bouts = wakeBouts(s)
         val bout = bouts.lastOrNull { (a, b) ->
             b - a >= MIN_WAKE_BOUT_S &&
                 a - s.start in MIN_DOZE_S..MAX_DOZE_S &&
@@ -111,4 +141,13 @@ object EveningDoze {
 
     /** Records the dozes one pass left out, so the Sleep tab can offer them back. */
     fun record(dozes: List<Doze>) { for (d in dozes) recent[key(d.start)] = d }
+
+    /** Where the per-session verdicts go (the strap log); each distinct line is written once per launch. */
+    @Volatile var traceSink: ((String) -> Unit)? = null
+    private val traced: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    internal fun traceOnce(line: String) {
+        val sink = traceSink ?: return
+        if (traced.size < 2000 && traced.add(line)) sink("Evening doze: $line")
+    }
 }
