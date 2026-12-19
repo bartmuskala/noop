@@ -2077,20 +2077,8 @@ object IntelligenceEngine {
                     "session(s) re-banked under a shifted strap timebase; re-scoring the affected days.",
             )
         }
-        // Fork: a stored couch doze this pass left out (EveningDoze) is removed, so it stops showing as a
-        // nap or an early bedtime. Only rows this pass did not bank again, never an edited one.
-        run {
-            val dozeStarts = EveningDoze.recent.values.map { it.start }.toHashSet()
-            if (dozeStarts.isNotEmpty()) {
-                var removed = 0
-                for (s in repo.sleepSessionsForDevice(computedId, windowStart, nowSeconds, 4000)) {
-                    if (s.userEdited || s.startTs !in dozeStarts || s.startTs in keptStarts) continue
-                    if (AnalyticsEngine.dayString(s.endTs, tzOffsetSeconds) !in oldestDay..newestDay) continue
-                    repo.deleteSleepSessionRowOnly(s); removed++
-                }
-                if (removed > 0) diag("Evening doze: removed $removed couch doze session(s) from the nights.")
-            }
-        }
+        // Fork: a stored couch doze this pass left out (EveningDoze) is removed; see removeEveningDozeRows.
+        removeEveningDozeRows(repo, computedId, windowStart, nowSeconds, keptStarts, oldestDay..newestDay, tzOffsetSeconds, diag)
         // #2187 data-safety invariant: analytics reconciliation must never delete grandfathered detected
         // history and no longer inserts fresh generic rows. Only write real rows whose missing metrics were
         // enriched above. Turning detection off, a partial stream, or a failed/cancelled pass is therefore
@@ -2979,6 +2967,23 @@ object IntelligenceEngine {
     internal fun sleepReadWindowEnd(dayStart: Long, nowLocalMidnight: Long, now: Long): Long {
         val nextMidnight = dayStart + SECONDS_PER_DAY
         return if (dayStart < nowLocalMidnight) nextMidnight else minOf(nextMidnight, now)
+    }
+
+    /** Fork: deletes stored sessions that a recorded [EveningDoze] left out of the night (not banked again
+     *  this pass, never an edited row), so a couch doze stops showing as a nap or an early bedtime. */
+    private suspend fun removeEveningDozeRows(
+        repo: WhoopRepository, computedId: String, windowStart: Long, nowSeconds: Long,
+        keptStarts: Set<Long>, days: ClosedRange<String>, tzOffsetSeconds: Long, diag: (String) -> Unit,
+    ) {
+        val dozeStarts = EveningDoze.recent.values.map { it.start }.toHashSet()
+        if (dozeStarts.isEmpty()) return
+        var removed = 0
+        for (s in repo.sleepSessionsForDevice(computedId, windowStart, nowSeconds, 4000)) {
+            if (s.userEdited || s.startTs !in dozeStarts || s.startTs in keptStarts) continue
+            if (AnalyticsEngine.dayString(s.endTs, tzOffsetSeconds) !in days) continue
+            repo.deleteSleepSessionRowOnly(s); removed++
+        }
+        if (removed > 0) diag("Evening doze: removed $removed couch doze session(s) from the nights.")
     }
 
     /** Names of the config-signature fields, in the exact order `dayCacheConfigSig` builds them.
