@@ -149,4 +149,14 @@ class EveningDozeTest {
         assertEquals(listOf(lastNight, night), kept)
         assertEquals(listOf(at(20, 35), at(22, 3)), dozes.map { it.start })
     }
+
+    /** A past day's window ends at midnight: the night from 23:42 is cut to 18 min there, yet still counts. */
+    @Test
+    fun dozeBeforeANightCutByMidnightIsDropped() {
+        val doze = session(seg(at(22, 3), at(23, 15), "light"))
+        val cutNight = session(seg(at(23, 42), at(24, 0), "light"))
+        val (kept, dozes) = EveningDoze.apply(listOf(doze, cutNight), tz, at(23, 59), confirmed = emptySet())
+        assertEquals(listOf(cutNight), kept)
+        assertEquals(listOf(at(22, 3)), dozes.map { it.start })
+    }
 }

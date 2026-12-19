@@ -2982,7 +2982,8 @@ object IntelligenceEngine {
         // banked by an earlier pass whose bounds differ by a few minutes from this pass's doze.
         val ids = (listOf(computedId) + repo.computedSourceIds(computedId.removeSuffix("-noop"))).distinct()
         for (id in ids) for (s in repo.sleepSessionsForDevice(id, windowStart, nowSeconds, 4000)) {
-            if (s.userEdited || s.startTs in keptStarts) continue
+            // A doze one day's window kept (its night cut off by midnight) but another dropped stays dropped.
+            if (s.userEdited || (s.startTs in keptStarts && dozes.none { it.start == s.startTs })) continue
             if (AnalyticsEngine.dayString(s.endTs, tzOffsetSeconds) !in days) continue
             val doze = dozes.firstOrNull { d ->
                 kotlin.math.abs(s.startTs - d.start) <= 600 || (s.startTs >= d.start - 600 && s.endTs <= d.end + 600)

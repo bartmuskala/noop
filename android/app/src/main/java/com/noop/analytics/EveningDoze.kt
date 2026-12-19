@@ -26,6 +26,7 @@ object EveningDoze {
     private const val MAX_GAP_TO_NIGHT_S = 120 * 60L     // a separate doze ends within 2 h of the night
     private const val TAIL_S = 120 * 60L                 // … or within 2 h of the end of the data
     // A sick day is left alone: sleep already that day, or a night that runs on far past a normal one.
+    private const val CUT_SLACK_S = 10 * 60L             // a session ending this close to the window end was cut
     private const val DAYTIME_FROM_SEC = 10 * 3600L      // daytime sleep from 10:00 that day …
     private const val SLEPT_BEFORE_MIN_S = 60 * 60L      // … adding up to an hour or more (a sick day)
     private const val LONG_NIGHT_S = 10 * 3600L          // a night of 10 h or more after the doze
@@ -79,7 +80,7 @@ object EveningDoze {
             val len = s.end - s.start
             // A short evening session of its own, followed by the night (or by the end of what we can see).
             if (len in MIN_DOZE_S..MAX_DOZE_S) {
-                val night = nightAfter(i, sorted, tzOffsetSeconds)
+                val night = nightAfter(i, sorted, tzOffsetSeconds, dataEnd)
                 val atTail = i == sorted.lastIndex && dataEnd != null && dataEnd - s.end in 0..TAIL_S
                 if (night != null || atTail) { note(s, "dropped (doze before the night)"); dozes += Doze(s.start, s.end, night?.start); continue }
             }
@@ -127,12 +128,15 @@ object EveningDoze {
     }
 
     /** The first session after index [i] that is a real night, reached through evening dozes only. */
-    private fun nightAfter(i: Int, sorted: List<DetectedSleep>, tz: Long): DetectedSleep? {
+    private fun nightAfter(i: Int, sorted: List<DetectedSleep>, tz: Long, dataEnd: Long?): DetectedSleep? {
         var prevEnd = sorted[i].end
         for (j in i + 1 until sorted.size) {
             val n = sorted[j]
             if (n.start - prevEnd > MAX_GAP_TO_NIGHT_S) return null
             if (n.end - n.start in MIN_REST_S until LONG_NIGHT_S) return n
+            // A past day's window stops at midnight, cutting the night that starts before it short.
+            val cutByWindow = dataEnd != null && n.end >= dataEnd - CUT_SLACK_S
+            if (cutByWindow && inEvening(SleepStageTotals.localSecOfDay(n.start, tz))) return n
             if (n.end - n.start > MAX_DOZE_S || !inEvening(SleepStageTotals.localSecOfDay(n.start, tz))) return null
             prevEnd = maxOf(prevEnd, n.end)
         }
