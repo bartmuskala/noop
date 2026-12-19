@@ -2032,7 +2032,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * a failure here just leaves the loop to catch up; never throws into the edit caller. CancellationException
      * is rethrown so a ViewModel teardown mid-edit isn't swallowed (matches the loop's #125 handling).
      */
-    private suspend fun rescoreAfterEdit() {
+    private suspend fun rescoreAfterEdit(maxDays: Int = 21) {
         runCatching {
             // #1816: set the motion sink before the pass, clear it after (same pattern as the 15-min loop).
             IntelligenceEngine.stepsHasMotionSink = { hasMotion ->
@@ -2041,6 +2041,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             IntelligenceEngine.analyzeRecent(
                 repo = repository,
                 profile = currentProfile(),
+                maxDays = maxDays,
                 importedDeviceId = deviceId,
                 maxHROverride = profileStore.hrMaxOverride
                     .takeIf { it > 0 }?.toDouble(),
@@ -2115,6 +2116,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         .format(java.util.Locale.US, it.maePublished, it.biasPublished, it.floorHrr, it.loadScale, it.mae)
                 } ?: "Effort vs WHOOP: fewer than ${com.noop.analytics.WxEffortCalibration.MIN_DAYS} days with both WHOOP Effort and strap heart rate",
             )
+        }
+        // Fork: once, rescore the last 35 nights so the couch-doze rule (EveningDoze) reaches the past
+        // month too, not only the default 21-day window. The flag is set only after the pass returns.
+        if (!prefs.getBoolean(FORK_DOZE_MONTH_KEY, false)) {
+            rescoreAfterEdit(maxDays = 35)
+            prefs.edit().putBoolean(FORK_DOZE_MONTH_KEY, true).apply()
+            ble.externalLog("Evening doze: last 35 nights rescored (${com.noop.analytics.EveningDoze.recent.size} couch doze(s) left out)")
         }
         if (!prefs.getBoolean(FORK_RESCORE_KEY, false)) {
             // Re-arm the shared full-history repair; the flag above is set once it completes.
@@ -3692,6 +3700,7 @@ internal const val KEY_WHOLE_NIGHT_RHR = "wx.rhr.wholeNightMean"
 private const val FORK_CALIBRATED_KEY = "wx.effort.calibrated.v1"
 private const val KEY_HC_OFF_FOR_ICU = "wx.hc.offForIntervals.v1"
 private const val FORK_RESCORE_KEY = "wx.history.rescored.v1"
+private const val FORK_DOZE_MONTH_KEY = "wx.eveningDoze.month.v1"
 private const val FORK_VITALS_KEY = "wx.vitals.calibrated.v1"
 private const val FORK_FA_BACKFILL_KEY = "wx.fitnessAge.backfilled.v2"
 private const val KEY_FA_REFS = "wx.fitnessAge.whoopRefs"

@@ -101,4 +101,26 @@ class EveningDozeTest {
         assertEquals(listOf(night), kept)
         assertTrue(dozes.isEmpty())
     }
+
+    /** A sick day (asleep most of the day): the evening sleep before the night is real and stays. */
+    @Test
+    fun aSickDayKeepsItsEveningSleep() {
+        val day = session(seg(at(10, 0), at(17, 0), "light"))
+        val evening = session(seg(at(20, 0), at(21, 30), "light"))
+        val night = session(seg(at(22, 30), at(31, 0), "light"))
+        val (kept, dozes) = EveningDoze.apply(listOf(day, evening, night), tz, at(31, 0), confirmed = emptySet())
+        assertEquals(listOf(day, evening, night), kept)
+        assertTrue(dozes.isEmpty())
+    }
+
+    /** A night that runs on far past a normal one (ill in bed until noon) is not trimmed either. */
+    @Test
+    fun aVeryLongNightIsNotTrimmed() {
+        val night = session(
+            seg(at(21, 30), at(23, 0), "light"),
+            seg(at(23, 0), at(23, 12), "wake"),
+            seg(at(23, 12), at(36, 0), "light"),
+        )
+        assertNull(EveningDoze.trimInside(night, tz))
+    }
 }
