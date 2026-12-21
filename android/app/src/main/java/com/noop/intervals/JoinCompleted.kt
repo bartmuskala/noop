@@ -17,7 +17,11 @@ import org.json.JSONTokener
 
 object JoinCompleted {
     const val EXTERNAL_ID_PREFIX = "join-done:"
-    private val COMPLETED = Regex(""""activityType":"(completedPlanned|completedUnplanned)"""")
+    private val COMPLETED = Regex(""""activityType"\s*:\s*"(completedPlanned|completedUnplanned)"""")
+    private val ISO_DAY = Regex("""^\$?D?(\d{4}-\d\d-\d\d)""")
+
+    /** What the last [completed] call saw, field names and counts only, for the JOIN log line. */
+    @Volatile var lastDiag: String = ""
     private val DATE_KEYS = listOf("startTime", "startDate", "startedAt", "start", "date", "day")
 
     data class Done(
@@ -38,18 +42,26 @@ object JoinCompleted {
     /** The completed workouts in a calendar page's flight text, by date, one per id. */
     fun completed(flight: String): List<Done> {
         val out = LinkedHashMap<Long, Done>()
+        var matches = 0; var noObject = 0; var unparsed = 0; var unparsedKeys = ""
         for (m in COMPLETED.findAll(flight)) {
-            val obj = enclosingObject(flight, m.range.first) ?: continue
-            val d = parse(obj) ?: continue
+            matches++
+            val obj = enclosingObject(flight, m.range.first) ?: run { noObject++; null } ?: continue
+            val d = parse(obj) ?: run {
+                unparsed++
+                if (unparsedKeys.isEmpty()) unparsedKeys = obj.keys().asSequence().toList().sorted().joinToString(",")
+                null
+            } ?: continue
             out.putIfAbsent(d.id, d)
         }
+        lastDiag = "matches=$matches noObject=$noObject unparsed=$unparsed" +
+            (if (unparsedKeys.isNotEmpty()) " unparsedKeys=$unparsedKeys" else "")
         return out.values.sortedWith(compareBy({ it.date }, { it.id }))
     }
 
-    /** The nearest JSON object around [at] that holds an `activityType` (searching back up to 6 kB). */
+    /** The nearest JSON object around [at] that holds an `activityType` (searching back up to 20 kB). */
     private fun enclosingObject(text: String, at: Int): JSONObject? {
         var i = at
-        val floor = maxOf(0, at - 6000)
+        val floor = maxOf(0, at - 20000)
         while (i > floor) {
             i = text.lastIndexOf('{', i - 1)
             if (i < floor || i < 0) return null
@@ -79,24 +91,34 @@ object JoinCompleted {
         return depth
     }
 
-    internal fun parse(o: JSONObject): Done? {
-        val id = (o.num("detailId") ?: o.num("id"))?.toLong()?.takeIf { it > 0 } ?: return null
+    internal fun parse(top: JSONObject): Done? {
+        // The fields may sit on the item itself or one level down (an `activity` / `workout` object).
+        val layers = listOf(top) + top.keys().asSequence().mapNotNull { top.optJSONObject(it) }.toList()
+        fun firstNum(vararg keys: String): Double? = keys.firstNotNullOfOrNull { k -> layers.firstNotNullOfOrNull { it.num(k) } }
+        fun firstStr(vararg keys: String): String? = keys.firstNotNullOfOrNull { k -> layers.firstNotNullOfOrNull { it.str(k) } }
+        val id = (firstNum("detailId", "activityId", "id", "workoutId", "completedWorkoutId")
+            ?: layers.firstNotNullOfOrNull { l -> l.keys().asSequence().filter { it.endsWith("Id") }.firstNotNullOfOrNull { l.num(it) } })
+            ?.toLong()?.takeIf { it > 0 } ?: return null
         var date: String? = null; var start: String? = null
-        for (k in DATE_KEYS) {
-            val raw = o.str(k)?.removePrefix("\$D") ?: continue
-            if (raw.length < 10 || raw[4] != '-') continue
+        val dateKeys = DATE_KEYS + layers.flatMap { l ->
+            l.keys().asSequence().filter { k -> listOf("date", "time", "start", "day").any { k.lowercase().contains(it) } }.toList()
+        }
+        for (k in dateKeys.distinct()) {
+            val raw = firstStr(k)?.removePrefix("\$D") ?: continue
+            if (ISO_DAY.find(raw) == null || raw.length < 10 || raw[4] != '-') continue
             date = raw.take(10)
             if (raw.length >= 19 && raw[10] == 'T' && k != "date" && k != "day") start = localStart(raw)
             break
         }
         date ?: return null
-        val name = o.str("title") ?: o.str("eventName") ?: o.str("workoutName") ?: o.str("name") ?: "JOIN workout"
+        val o = top
+        val name = firstStr("title", "eventName", "workoutName", "name") ?: "JOIN workout"
         return Done(
             id = id, date = date, startLocal = start, name = name,
-            sportType = o.str("sportType"),
-            durationS = o.num("durationInSeconds")?.toInt()?.takeIf { it > 0 },
-            load = o.num("load")?.takeIf { it > 0 } ?: o.num("trainingLoad")?.takeIf { it > 0 },
-            rpe = o.num("actualRpe")?.toInt()?.takeIf { it in 1..10 },
+            sportType = firstStr("sportType", "sport"),
+            durationS = firstNum("durationInSeconds", "duration", "movingTime", "elapsedTime")?.toInt()?.takeIf { it > 0 },
+            load = firstNum("load", "trainingLoad", "tss")?.takeIf { it > 0 },
+            rpe = firstNum("actualRpe", "rpe")?.toInt()?.takeIf { it in 1..10 },
             planned = o.optString("activityType") == "completedPlanned",
             keys = o.keys().asSequence().toList().sorted(),
         )

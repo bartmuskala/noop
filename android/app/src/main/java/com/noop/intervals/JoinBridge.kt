@@ -193,7 +193,7 @@ object JoinSync {
         val today = LocalDate.now(); val since = today.minusDays(days)
         val all = JoinCompleted.completed(flight)
         val done = all.filter { it.date >= since.toString() && it.date <= today.toString() }
-        log("completed in calendar: ${all.size}, last $days days: ${done.size}" +
+        log("completed in calendar: ${all.size}, last $days days: ${done.size} · ${JoinCompleted.lastDiag}" +
             (done.firstOrNull()?.let { " · fields ${it.keys.joinToString(",")}" } ?: ""))
         if (all.isEmpty()) {
             // What the calendar does carry, so the next log shows where completed workouts live.

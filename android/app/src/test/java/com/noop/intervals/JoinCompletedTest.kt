@@ -57,4 +57,17 @@ class JoinCompletedTest {
         assertFalse(JoinCompleted.alreadyThere(vo2, shortWalk))
         assertTrue(JoinCompleted.alreadyThere(vo2, ours))
     }
+
+    /** Fields one level down and under other names (activityId, activity.startDateTime) are still read. */
+    @Test
+    fun nestedAndRenamedFieldsAreRead() {
+        val flight = """{"items":[{"activityType":"completedUnplanned","activity":{"activityId":991,""" +
+            """"startDateTime":"${'$'}D2026-12-18T17:30:00.000Z","name":"Endurance","durationInSeconds":3600}}]}"""
+        val done = JoinCompleted.completed(flight)
+        org.junit.Assert.assertEquals(1, done.size)
+        org.junit.Assert.assertEquals(991L, done[0].id)
+        org.junit.Assert.assertEquals("2026-12-18", done[0].date)
+        org.junit.Assert.assertEquals(3600, done[0].durationS)
+        org.junit.Assert.assertTrue(JoinCompleted.lastDiag.startsWith("matches=1 noObject=0 unparsed=0"))
+    }
 }
