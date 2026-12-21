@@ -22,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Medication
@@ -124,7 +126,16 @@ internal fun WxJournalScreen(vm: AppViewModel, onOpenMoves: () -> Unit, onEditQu
     val minOffset = if (evening) -1L else 0L
     var dayOffset by remember { mutableStateOf(minOffset) }
     val pending by vm.pendingJournalDayOffset.collectAsStateWithLifecycle()
-    LaunchedEffect(pending) { pending?.let { dayOffset = it.coerceIn(minOffset, 6L); vm.requestJournalDay(null) } }
+    // Fork: the strip pages back through history a week at a time; [weekEnd] is how many days before
+    // today its rightmost circle sits. Any past day can be opened and changed, not only the last week.
+    var weekEnd by remember { mutableStateOf(0L) }
+    LaunchedEffect(pending) {
+        pending?.let {
+            dayOffset = maxOf(it, minOffset)
+            weekEnd = if (dayOffset + 1 <= 6) 0L else dayOffset + 1 - 3
+            vm.requestJournalDay(null)
+        }
+    }
     val catalog = remember { loadJournalCatalogItems(ctx) }
     var history by remember { mutableStateOf<WxJournalHistory?>(null) }
     var answers by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
@@ -173,9 +184,23 @@ internal fun WxJournalScreen(vm: AppViewModel, onOpenMoves: () -> Unit, onEditQu
         // toward that morning's Recovery) but is about the day before, so each circle is the day the
         // answers are about: yesterday is the latest one open during the day, and today's own day
         // opens at 22:00, to be logged before bed. Nothing turns green until it was answered.
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            for (back in 6 downTo 0) {
-                val lived = today.minusDays(back.toLong())
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { weekEnd += 7 }) {
+                Icon(Icons.Filled.ChevronLeft, uiString(R.string.trends_previous_week), tint = Wx.textMuted)
+            }
+            Text(
+                "${wxShortDate(today.minusDays(weekEnd + 6))} – ${wxShortDate(today.minusDays(weekEnd))}",
+                style = WxType.caption.copy(fontSize = 13.sp), color = Wx.textMuted,
+                textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { weekEnd = maxOf(0L, weekEnd - 7) }, enabled = weekEnd > 0) {
+                Icon(Icons.Filled.ChevronRight, uiString(R.string.trends_next_week),
+                    tint = if (weekEnd > 0) Wx.textMuted else Wx.textDim)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            for (back in (weekEnd + 6) downTo weekEnd) {
+                val lived = today.minusDays(back)
                 val keyOffset = back - 1L
                 val open = keyOffset >= minOffset
                 val done = lived.plusDays(1).toString() in logged
