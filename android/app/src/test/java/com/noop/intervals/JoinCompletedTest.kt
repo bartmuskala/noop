@@ -70,4 +70,31 @@ class JoinCompletedTest {
         org.junit.Assert.assertEquals(3600, done[0].durationS)
         org.junit.Assert.assertTrue(JoinCompleted.lastDiag.startsWith("matches=1 noObject=0 unparsed=0"))
     }
+
+    /** The real calendar shape: string ids ("f_…") and the date on the day around the items. */
+    @Test
+    fun calendarDayShapeIsRead() {
+        val flight = """{"weeks":[{"days":[{"date":"2026-12-19","isPast":true,"items":[]},""" +
+            """{"date":"2026-12-20","dayOfMonth":20,"isPast":true,"items":[{"id":"f_15555719","sportType":"cycling",""" +
+            """"title":"Tempo","workoutType":null,"activityType":"completedPlanned","durationInSeconds":3600,""" +
+            """"plannedRpe":null,"actualRpe":6,"load":55,"detailId":"f_15555719","workoutScore":"${'$'}undefined"}]},""" +
+            """{"date":"2026-12-21","items":[{"id":"p_1","activityType":"workout","title":"Next"}]}]}]}"""
+        val done = JoinCompleted.completed(flight)
+        org.junit.Assert.assertEquals(1, done.size)
+        val d = done[0]
+        org.junit.Assert.assertEquals(15555719L, d.id)
+        org.junit.Assert.assertEquals("2026-12-20", d.date)
+        org.junit.Assert.assertEquals(3600, d.durationS)
+        org.junit.Assert.assertEquals(55.0, d.load!!, 0.0)
+        org.junit.Assert.assertEquals(6, d.rpe)
+        org.junit.Assert.assertTrue(d.planned)
+    }
+
+    /** The saved page itself, when present locally (never committed). */
+    @Test
+    fun savedCalendarFlightIfPresent() {
+        val f = java.io.File(System.getProperty("joinFlight") ?: return)
+        val done = JoinCompleted.completed(f.readText())
+        println("saved flight: " + done.joinToString { "${it.date} ${it.id} ${it.durationS}s load=${it.load} rpe=${it.rpe}" } + " · " + JoinCompleted.lastDiag)
+    }
 }

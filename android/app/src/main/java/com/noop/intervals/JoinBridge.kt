@@ -96,9 +96,6 @@ class JoinClient(private val sid: String? = null) {
     /** The planned workouts the planner's calendar page carries. */
     fun planned(): List<JoinMapping.Planned> = JoinMapping.planned(calendarFlight())
 
-    /** The flight text of one completed activity's page (only read for the diagnostic line). */
-    fun activityFlight(id: Long): String = JoinMapping.flight(get("/activities/$id"))
-
     fun detail(workoutId: Long): JSONObject? = runCatching { JSONObject(get("/api/workouts/$workoutId")) }.getOrNull()
 }
 
@@ -110,7 +107,6 @@ object JoinSync {
     /** Where the bridge writes its log lines (the strap log); set by the app at start. */
     @Volatile var logSink: ((String) -> Unit)? = null
     private fun log(line: String) { runCatching { logSink?.invoke("JOIN: $line") } }
-    @Volatile private var activityKeysLogged = false
 
     fun enabled(ctx: Context) = JoinKeyStore.sid(ctx) != null && IntervalsKeyStore.enabled(ctx) && IntervalsKeyStore.hasKey(ctx)
 
@@ -209,15 +205,11 @@ object JoinSync {
         var added = 0
         for (d in done) {
             if (JoinCompleted.alreadyThere(d, acts)) continue
-            if (!activityKeysLogged) {
-                activityKeysLogged = true
-                runCatching { JoinClient(JoinKeyStore.sid(ctx)).activityFlight(d.id) }.onSuccess { page ->
-                    val names = Regex(""""([A-Za-z][A-Za-z0-9_]{1,40})":""").findAll(page)
-                        .map { it.groupValues[1] }.distinct().take(120).toList()
-                    log("activity page fields (${page.length} chars): ${names.joinToString(",")}")
-                }.onFailure { log("activity page not read: ${it.message}") }
+            val sent = runCatching {
+                icu.send("POST", "/athlete/${icu.athleteId()}/activities/manual", JoinCompleted.payload(d).toString())
             }
-            icu.send("POST", "/athlete/${icu.athleteId()}/activities/manual", JoinCompleted.payload(d).toString())
+            sent.exceptionOrNull()?.let { log("could not add ${d.date} ${d.name} to intervals.icu: ${it.message}") }
+            if (sent.isFailure) continue
             added++
             log("added ${d.date} ${d.name} (${d.durationS?.div(60) ?: "?"} min, load ${d.load?.let { Math.round(it) } ?: "?"}) to intervals.icu")
         }

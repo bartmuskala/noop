@@ -46,7 +46,10 @@ object JoinCompleted {
         for (m in COMPLETED.findAll(flight)) {
             matches++
             val obj = enclosingObject(flight, m.range.first) ?: run { noObject++; null } ?: continue
-            val d = parse(obj) ?: run {
+            // The calendar puts the date on the day around its items, not on the item.
+            val dayAt = flight.lastIndexOf("{\"date\":\"", m.range.first)
+            val dayDate = if (dayAt >= 0) flight.substring(dayAt + 9, minOf(flight.length, dayAt + 19)).takeIf { ISO_DAY.matches(it) } else null
+            val d = parse(obj, dayDate) ?: run {
                 unparsed++
                 if (unparsedKeys.isEmpty()) unparsedKeys = obj.keys().asSequence().toList().sorted().joinToString(",")
                 null
@@ -91,12 +94,14 @@ object JoinCompleted {
         return depth
     }
 
-    internal fun parse(top: JSONObject): Done? {
+    internal fun parse(top: JSONObject, dayDate: String? = null): Done? {
         // The fields may sit on the item itself or one level down (an `activity` / `workout` object).
         val layers = listOf(top) + top.keys().asSequence().mapNotNull { top.optJSONObject(it) }.toList()
         fun firstNum(vararg keys: String): Double? = keys.firstNotNullOfOrNull { k -> layers.firstNotNullOfOrNull { it.num(k) } }
         fun firstStr(vararg keys: String): String? = keys.firstNotNullOfOrNull { k -> layers.firstNotNullOfOrNull { it.str(k) } }
-        val id = (firstNum("detailId", "activityId", "id", "workoutId", "completedWorkoutId")
+        // Ids come as numbers or as strings like "f_15555719".
+        fun idOf(k: String): Double? = firstNum(k) ?: firstStr(k)?.let { v -> Regex("""\d{3,}""").find(v)?.value?.toDoubleOrNull() }
+        val id = (listOf("detailId", "activityId", "id", "workoutId", "completedWorkoutId").firstNotNullOfOrNull { idOf(it) }
             ?: layers.firstNotNullOfOrNull { l -> l.keys().asSequence().filter { it.endsWith("Id") }.firstNotNullOfOrNull { l.num(it) } })
             ?.toLong()?.takeIf { it > 0 } ?: return null
         var date: String? = null; var start: String? = null
@@ -110,7 +115,7 @@ object JoinCompleted {
             if (raw.length >= 19 && raw[10] == 'T' && k != "date" && k != "day") start = localStart(raw)
             break
         }
-        date ?: return null
+        date = date ?: dayDate ?: return null
         val o = top
         val name = firstStr("title", "eventName", "workoutName", "name") ?: "JOIN workout"
         return Done(
