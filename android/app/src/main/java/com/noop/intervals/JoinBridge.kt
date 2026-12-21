@@ -96,9 +96,6 @@ class JoinClient(private val sid: String? = null) {
     /** The planned workouts the planner's calendar page carries. */
     fun planned(): List<JoinMapping.Planned> = JoinMapping.planned(calendarFlight())
 
-    /** The page of one completed activity ([ref] like "f_15555719"), for its start time. */
-    fun activityPage(ref: String): String = get("/activities/$ref")
-
     fun detail(workoutId: Long): JSONObject? = runCatching { JSONObject(get("/api/workouts/$workoutId")) }.getOrNull()
 }
 
@@ -136,7 +133,7 @@ object JoinSync {
     private suspend fun runLocked(ctx: Context, sid: String, key: String, days: Long): Boolean {
         _status.value = Status(running = true)
         var created = 0; var updated = 0; var deleted = 0; var unchanged = 0; val errors = ArrayList<String>()
-        var calendar: String? = null; var doneAdded = 0
+        var calendar: String? = null
         val result = runCatching {
             val join = JoinClient(sid)
             val today = LocalDate.now(); val end = today.plusDays(days)
@@ -170,69 +167,16 @@ object JoinSync {
                     .onFailure { errors += "delete ${e.optString("name")}: ${it.message}" }
             }
         }
-        // Completed JOIN workouts intervals.icu does not hold yet (see JoinCompleted).
-        calendar?.let { flight ->
-            runCatching { doneAdded = uploadCompleted(ctx, flight, key) }
-                .onFailure { errors += "completed: ${it.message}"; log("completed upload failed: ${it.message}") }
-        }
+        // Completed workouts reach intervals.icu as files (JoinTcx); the calendar only names them.
+        calendar?.let { JoinTcx.calendar = it }
         val line = result.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
             ?: "$created new, $updated updated, $deleted removed, $unchanged unchanged" +
-                (if (doneAdded > 0) ", $doneAdded done workout(s) added" else "") +
                 if (errors.isNotEmpty()) " · ${errors.size} failed: ${errors.first()}" else ""
         val ok = result.isSuccess && errors.isEmpty()
         JoinKeyStore.record(ctx, line)
         _status.value = Status(running = false, line = line, error = !ok)
         // Pull the updated calendar into the phone's cache.
-        if (result.isSuccess && (created + updated + deleted + doneAdded) > 0) IntervalsSync.sync(ctx)
+        if (result.isSuccess && (created + updated + deleted) > 0) IntervalsSync.sync(ctx)
         return ok
-    }
-
-    /** Adds the completed JOIN workouts of the last [days] days that intervals.icu lacks; returns how many. */
-    private fun uploadCompleted(ctx: Context, flight: String, key: String, days: Long = 10): Int {
-        val today = LocalDate.now(); val since = today.minusDays(days)
-        val all = JoinCompleted.completed(flight)
-        val done = all.filter { it.date >= since.toString() && it.date <= today.toString() }
-        log("completed in calendar: ${all.size}, last $days days: ${done.size} · ${JoinCompleted.lastDiag}" +
-            (done.firstOrNull()?.let { " · fields ${it.keys.joinToString(",")}" } ?: ""))
-        if (all.isEmpty()) {
-            // What the calendar does carry, so the next log shows where completed workouts live.
-            val types = Regex("\\\\?\"activityType\\\\?\":\\\\?\"([A-Za-z]+)").findAll(flight)
-                .groupingBy { it.groupValues[1] }.eachCount()
-            val statusKeys = Regex("\\\\?\"(status|completed|isCompleted|completedAt|state)\\\\?\":").findAll(flight)
-                .groupingBy { it.groupValues[1] }.eachCount()
-            log("calendar flight ${flight.length} chars · activityType $types · status keys $statusKeys")
-        }
-        if (done.isEmpty()) return 0
-        val icu = IntervalsClient(IntervalsKeyStore.athleteId(ctx), key)
-        val acts = JSONArray(icu.activities(since, today))
-        var added = 0
-        val join = JoinClient(JoinKeyStore.sid(ctx))
-        for (found in done) {
-            val own = JoinCompleted.ownActivity(found, acts)
-            val ownAtNoon = own != null && own.second.endsWith("T12:00:00")
-            if (own != null && !ownAtNoon) continue
-            if (own == null && JoinCompleted.alreadyThere(found, acts)) continue
-            // The calendar carries no start time; the activity page does.
-            val start = if (found.startLocal != null) null else runCatching { join.activityPage(found.ref) }
-                .onFailure { log("activity page ${found.ref} not read: ${it.message}") }.getOrNull()
-                ?.let { JoinCompleted.startFromActivityPage(it, found.date) }
-            if (found.startLocal == null) log("start of ${found.date} ${found.name}: ${start?.let { "${it.first.drop(11)} (${it.second})" } ?: "not found, noon"}")
-            val d = start?.let { found.copy(startLocal = it.first) } ?: found
-            if (own != null) {
-                if (d.startLocal == null) continue
-                // Ours, added at noon before the start time was known: replace it at the real time.
-                val removed = runCatching { icu.send("DELETE", "/activity/${own.first}", null) }
-                removed.exceptionOrNull()?.let { log("could not move ${d.date} ${d.name}: ${it.message}") }
-                if (removed.isFailure) continue
-            }
-            val sent = runCatching {
-                icu.send("POST", "/athlete/${icu.athleteId()}/activities/manual", JoinCompleted.payload(d).toString())
-            }
-            sent.exceptionOrNull()?.let { log("could not add ${d.date} ${d.name} to intervals.icu: ${it.message}") }
-            if (sent.isFailure) continue
-            added++
-            log("${if (own != null) "moved" else "added"} ${d.date} ${d.name} (${d.startLocal?.drop(11) ?: "noon"}, ${d.durationS?.div(60) ?: "?"} min, load ${d.load?.let { Math.round(it) } ?: "?"}) on intervals.icu")
-        }
-        return added
     }
 }

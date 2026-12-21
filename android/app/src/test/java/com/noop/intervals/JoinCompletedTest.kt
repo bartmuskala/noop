@@ -1,7 +1,5 @@
 package com.noop.intervals
 
-import org.json.JSONArray
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -34,31 +32,6 @@ class JoinCompletedTest {
         assertFalse(run.planned)
     }
 
-    @Test
-    fun payloadCarriesLoadAndExternalId() {
-        val vo2 = JoinCompleted.completed(flight).single { it.id == 512L }
-        val p = JoinCompleted.payload(vo2)
-        assertEquals("2026-12-17T12:00:00", p.getString("start_date_local"))
-        assertEquals("Ride", p.getString("type"))
-        assertEquals(3720, p.getInt("moving_time"))
-        assertEquals(72, p.getInt("icu_training_load"))
-        assertEquals("join-done:512", p.getString("external_id"))
-    }
-
-    @Test
-    fun aRideAlreadyInIntervalsThatDayIsLeftAlone() {
-        val vo2 = JoinCompleted.completed(flight).single { it.id == 512L }
-        val sameRide = JSONArray().put(JSONObject().put("start_date_local", "2026-12-17T18:02:00").put("moving_time", 3650))
-        val otherDay = JSONArray().put(JSONObject().put("start_date_local", "2026-12-16T18:02:00").put("moving_time", 3650))
-        val shortWalk = JSONArray().put(JSONObject().put("start_date_local", "2026-12-17T08:00:00").put("moving_time", 900))
-        val ours = JSONArray().put(JSONObject().put("start_date_local", "2026-12-17T12:00:00").put("external_id", "join-done:512"))
-        assertTrue(JoinCompleted.alreadyThere(vo2, sameRide))
-        assertFalse(JoinCompleted.alreadyThere(vo2, otherDay))
-        assertFalse(JoinCompleted.alreadyThere(vo2, shortWalk))
-        assertTrue(JoinCompleted.alreadyThere(vo2, ours))
-    }
-
-    /** Fields one level down and under other names (activityId, activity.startDateTime) are still read. */
     @Test
     fun nestedAndRenamedFieldsAreRead() {
         val flight = """{"items":[{"activityType":"completedUnplanned","activity":{"activityId":991,""" +
@@ -96,20 +69,5 @@ class JoinCompletedTest {
         val f = java.io.File(System.getProperty("joinFlight") ?: return)
         val done = JoinCompleted.completed(f.readText())
         println("saved flight: " + done.joinToString { "${it.date} ${it.id} ${it.durationS}s load=${it.load} rpe=${it.rpe}" } + " · " + JoinCompleted.lastDiag)
-    }
-
-    @Test
-    fun startTimeIsReadFromTheActivityPage() {
-        val html = """<div><span>16:29</span><span>Sunday, December 20</span></div>"""
-        org.junit.Assert.assertEquals("2026-12-20T16:29:00" to "page", JoinCompleted.startFromActivityPage(html, "2026-12-20"))
-        val data = """{"activity":{"startDateLocal":"2026-12-20T16:29:05","durationInSeconds":3600}}"""
-        org.junit.Assert.assertEquals("2026-12-20T16:29:05" to "data", JoinCompleted.startFromActivityPage(data, "2026-12-20"))
-        org.junit.Assert.assertNull(JoinCompleted.startFromActivityPage("<div>nothing</div>", "2026-12-20"))
-    }
-
-    @Test
-    fun savedActivityPageIfPresent() {
-        val f = java.io.File(System.getProperty("joinActivity") ?: return)
-        println("saved activity page start: " + JoinCompleted.startFromActivityPage(f.readText(), "2026-12-20"))
     }
 }

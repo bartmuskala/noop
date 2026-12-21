@@ -10,6 +10,7 @@ import okhttp3.Credentials
 import okhttp3.OkHttpClient
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.io.File
 import java.time.LocalDate
@@ -60,6 +61,23 @@ class IntervalsClient(private val athleteId: String, private val apiKey: String)
         http.newCall(req).execute().use { r ->
             val text = r.body?.string().orEmpty()
             if (!r.isSuccessful) throw IntervalsException(r.code, "HTTP ${r.code} on $method $path")
+            return text
+        }
+    }
+
+    /** Uploads an activity file (a JOIN TCX export) as a new activity. */
+    fun upload(fileName: String, bytes: ByteArray, name: String, externalId: String): String {
+        val url = (base + "/athlete/$athleteId/activities").toHttpUrl().newBuilder()
+            .addQueryParameter("name", name).addQueryParameter("external_id", externalId).build()
+        val body = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
+            .addFormDataPart("file", fileName, bytes.toRequestBody("application/octet-stream".toMediaTypeOrNull()))
+            .build()
+        val req = Request.Builder().url(url)
+            .header("Authorization", Credentials.basic("API_KEY", apiKey))
+            .post(body).build()
+        http.newCall(req).execute().use { r ->
+            val text = r.body?.string().orEmpty()
+            if (!r.isSuccessful) throw IntervalsException(r.code, "HTTP ${r.code} uploading $fileName")
             return text
         }
     }

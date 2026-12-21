@@ -1,19 +1,16 @@
 package com.noop.intervals
 
-import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
-// MARK: - Completed JOIN workouts → intervals.icu, the pure half (fork)
+// MARK: - Completed JOIN workouts, the pure half (fork)
 //
 // The planner's calendar page carries, beside the plan, the workouts already done: items whose
-// `activityType` is `completedPlanned` or `completedUnplanned`, with their duration, load and RPE. A
-// workout ridden in the JOIN app itself never reaches intervals.icu (JOIN exports it to Strava, whose
-// data intervals.icu may not pass on). For every such workout of the last days that intervals.icu does
-// not hold yet (no activity that day of about the same length, whatever its source, so rides already
-// synced from the bike computer are left alone) NOOP adds a manual activity with its duration, load
-// and RPE, so the training load and the calendar are complete. Activities it adds carry
-// `external_id = "join-done:<id>"`.
+// `activityType` is `completedPlanned` or `completedUnplanned`, with their duration, load and RPE. NOOP
+// no longer posts these summaries to intervals.icu (an activity without heart rate and power is not
+// worth having); the real file comes from JOIN's TCX export (see JoinTcx), which takes its name from
+// here. Earlier versions added summaries with `external_id = "join-done:<id>"`; an imported TCX replaces
+// the one of its day.
 
 object JoinCompleted {
     const val EXTERNAL_ID_PREFIX = "join-done:"
@@ -132,22 +129,6 @@ object JoinCompleted {
         )
     }
 
-    /**
-     * The local start ("yyyy-MM-ddTHH:mm:ss") an activity page gives for a workout done on [date]: an ISO
-     * time of that day in its data first, else the time printed beside the date ("16:29" · "Sunday,
-     * December 20"), which the page shows in the wearer's own time. Null when it shows neither.
-     */
-    fun startFromActivityPage(html: String, date: String): Pair<String, String>? {
-        val flight = JoinMapping.flight(html).ifEmpty { html }
-        val iso = Regex(""""[A-Za-z]*(?:[Ss]tart|[Bb]egin|[Dd]ate|[Tt]ime)[A-Za-z]*"\s*:\s*"\${'$'}?D?(${Regex.escape(date)}T\d\d:\d\d(?::\d\d)?[^"]*)"""")
-            .find(flight)?.groupValues?.get(1)
-        iso?.let { raw -> localStart(if (raw.length == 16) "$raw:00" else raw)?.let { return it to "data" } }
-        val shown = Regex("""<span>(\d{1,2}):(\d\d)</span>\s*<span>[A-Z][a-z]+day, """).find(html)
-            ?: return null
-        val (h, m) = shown.destructured
-        return "${date}T${h.padStart(2, '0')}:$m:00" to "page"
-    }
-
     /** "yyyy-MM-ddTHH:mm:ss" in the phone's zone from an ISO instant (with zone) or a local ISO time. */
     private fun localStart(raw: String): String? = runCatching {
         val hasZone = raw.endsWith("Z") || Regex("""[+-]\d\d:?\d\d$""").containsMatchIn(raw.substring(19))
@@ -157,47 +138,6 @@ object JoinCompleted {
     }.getOrNull()
 
     fun externalId(d: Done) = "$EXTERNAL_ID_PREFIX${d.id}"
-
-    /**
-     * Whether intervals.icu already holds [d]: one of our own activities for it, or any activity on its
-     * day whose length is within 20 % (at least 10 min) of it, or (when JOIN gives no length) of its type.
-     */
-    fun alreadyThere(d: Done, activities: JSONArray): Boolean {
-        val type = JoinMapping.icuType(d.sportType)
-        for (i in 0 until activities.length()) {
-            val a = activities.optJSONObject(i) ?: continue
-            if (a.optString("external_id") == externalId(d)) return true
-            if (!a.optString("start_date_local").startsWith(d.date)) continue
-            val secs = a.num("moving_time") ?: a.num("elapsed_time")
-            val dur = d.durationS
-            if (dur == null) { if (a.optString("type") == type) return true; continue }
-            if (secs != null && kotlin.math.abs(secs - dur) <= maxOf(600.0, dur * 0.2)) return true
-        }
-        return false
-    }
-
-    /** The intervals.icu id and local start of the activity NOOP added for [d] earlier, if any. */
-    fun ownActivity(d: Done, activities: JSONArray): Pair<String, String>? {
-        for (i in 0 until activities.length()) {
-            val a = activities.optJSONObject(i) ?: continue
-            if (a.optString("external_id") == externalId(d)) return a.optString("id") to a.optString("start_date_local")
-        }
-        return null
-    }
-
-    /** The manual-activity body for intervals.icu. */
-    fun payload(d: Done): JSONObject {
-        val o = JSONObject()
-            .put("start_date_local", d.startLocal ?: "${d.date}T12:00:00")
-            .put("type", JoinMapping.icuType(d.sportType))
-            .put("name", d.name)
-            .put("description", "Completed in JOIN" + (d.rpe?.let { " · RPE $it" } ?: ""))
-            .put("external_id", externalId(d))
-        d.durationS?.let { o.put("moving_time", it); o.put("elapsed_time", it) }
-        d.load?.let { o.put("icu_training_load", Math.round(it)) }
-        d.rpe?.let { o.put("icu_rpe", it) }
-        return o
-    }
 
     private fun JSONObject.str(k: String): String? = if (has(k) && !isNull(k)) optString(k).takeIf { it.isNotBlank() && it != "\$undefined" } else null
     private fun JSONObject.num(k: String): Double? = if (has(k) && !isNull(k)) optDouble(k).takeIf { !it.isNaN() } else null
