@@ -37,6 +37,8 @@ object JoinCompleted {
         val planned: Boolean,
         /** The item's field names, for the diagnostic line (never its values). */
         val keys: List<String>,
+        /** The planner's own id for the item ("f_15555719"), the path of its activity page. */
+        val ref: String = "",
     )
 
     /** The completed workouts in a calendar page's flight text, by date, one per id. */
@@ -126,7 +128,24 @@ object JoinCompleted {
             rpe = firstNum("actualRpe", "rpe")?.toInt()?.takeIf { it in 1..10 },
             planned = o.optString("activityType") == "completedPlanned",
             keys = o.keys().asSequence().toList().sorted(),
+            ref = firstStr("detailId", "id")?.takeIf { Regex("""^[A-Za-z0-9_-]+$""").matches(it) } ?: id.toString(),
         )
+    }
+
+    /**
+     * The local start ("yyyy-MM-ddTHH:mm:ss") an activity page gives for a workout done on [date]: an ISO
+     * time of that day in its data first, else the time printed beside the date ("16:29" · "Sunday,
+     * December 20"), which the page shows in the wearer's own time. Null when it shows neither.
+     */
+    fun startFromActivityPage(html: String, date: String): Pair<String, String>? {
+        val flight = JoinMapping.flight(html).ifEmpty { html }
+        val iso = Regex(""""[A-Za-z]*(?:[Ss]tart|[Bb]egin|[Dd]ate|[Tt]ime)[A-Za-z]*"\s*:\s*"\${'$'}?D?(${Regex.escape(date)}T\d\d:\d\d(?::\d\d)?[^"]*)"""")
+            .find(flight)?.groupValues?.get(1)
+        iso?.let { raw -> localStart(if (raw.length == 16) "$raw:00" else raw)?.let { return it to "data" } }
+        val shown = Regex("""<span>(\d{1,2}):(\d\d)</span>\s*<span>[A-Z][a-z]+day, """).find(html)
+            ?: return null
+        val (h, m) = shown.destructured
+        return "${date}T${h.padStart(2, '0')}:$m:00" to "page"
     }
 
     /** "yyyy-MM-ddTHH:mm:ss" in the phone's zone from an ISO instant (with zone) or a local ISO time. */
@@ -155,6 +174,15 @@ object JoinCompleted {
             if (secs != null && kotlin.math.abs(secs - dur) <= maxOf(600.0, dur * 0.2)) return true
         }
         return false
+    }
+
+    /** The intervals.icu id and local start of the activity NOOP added for [d] earlier, if any. */
+    fun ownActivity(d: Done, activities: JSONArray): Pair<String, String>? {
+        for (i in 0 until activities.length()) {
+            val a = activities.optJSONObject(i) ?: continue
+            if (a.optString("external_id") == externalId(d)) return a.optString("id") to a.optString("start_date_local")
+        }
+        return null
     }
 
     /** The manual-activity body for intervals.icu. */

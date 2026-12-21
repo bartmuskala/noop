@@ -97,4 +97,19 @@ class JoinCompletedTest {
         val done = JoinCompleted.completed(f.readText())
         println("saved flight: " + done.joinToString { "${it.date} ${it.id} ${it.durationS}s load=${it.load} rpe=${it.rpe}" } + " · " + JoinCompleted.lastDiag)
     }
+
+    @Test
+    fun startTimeIsReadFromTheActivityPage() {
+        val html = """<div><span>16:29</span><span>Sunday, December 20</span></div>"""
+        org.junit.Assert.assertEquals("2026-12-20T16:29:00" to "page", JoinCompleted.startFromActivityPage(html, "2026-12-20"))
+        val data = """{"activity":{"startDateLocal":"2026-12-20T16:29:05","durationInSeconds":3600}}"""
+        org.junit.Assert.assertEquals("2026-12-20T16:29:05" to "data", JoinCompleted.startFromActivityPage(data, "2026-12-20"))
+        org.junit.Assert.assertNull(JoinCompleted.startFromActivityPage("<div>nothing</div>", "2026-12-20"))
+    }
+
+    @Test
+    fun savedActivityPageIfPresent() {
+        val f = java.io.File(System.getProperty("joinActivity") ?: return)
+        println("saved activity page start: " + JoinCompleted.startFromActivityPage(f.readText(), "2026-12-20"))
+    }
 }

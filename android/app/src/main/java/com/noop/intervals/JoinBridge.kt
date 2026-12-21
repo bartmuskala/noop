@@ -96,6 +96,9 @@ class JoinClient(private val sid: String? = null) {
     /** The planned workouts the planner's calendar page carries. */
     fun planned(): List<JoinMapping.Planned> = JoinMapping.planned(calendarFlight())
 
+    /** The page of one completed activity ([ref] like "f_15555719"), for its start time. */
+    fun activityPage(ref: String): String = get("/activities/$ref")
+
     fun detail(workoutId: Long): JSONObject? = runCatching { JSONObject(get("/api/workouts/$workoutId")) }.getOrNull()
 }
 
@@ -203,15 +206,32 @@ object JoinSync {
         val icu = IntervalsClient(IntervalsKeyStore.athleteId(ctx), key)
         val acts = JSONArray(icu.activities(since, today))
         var added = 0
-        for (d in done) {
-            if (JoinCompleted.alreadyThere(d, acts)) continue
+        val join = JoinClient(JoinKeyStore.sid(ctx))
+        for (found in done) {
+            val own = JoinCompleted.ownActivity(found, acts)
+            val ownAtNoon = own != null && own.second.endsWith("T12:00:00")
+            if (own != null && !ownAtNoon) continue
+            if (own == null && JoinCompleted.alreadyThere(found, acts)) continue
+            // The calendar carries no start time; the activity page does.
+            val start = if (found.startLocal != null) null else runCatching { join.activityPage(found.ref) }
+                .onFailure { log("activity page ${found.ref} not read: ${it.message}") }.getOrNull()
+                ?.let { JoinCompleted.startFromActivityPage(it, found.date) }
+            if (found.startLocal == null) log("start of ${found.date} ${found.name}: ${start?.let { "${it.first.drop(11)} (${it.second})" } ?: "not found, noon"}")
+            val d = start?.let { found.copy(startLocal = it.first) } ?: found
+            if (own != null) {
+                if (d.startLocal == null) continue
+                // Ours, added at noon before the start time was known: replace it at the real time.
+                val removed = runCatching { icu.send("DELETE", "/activity/${own.first}", null) }
+                removed.exceptionOrNull()?.let { log("could not move ${d.date} ${d.name}: ${it.message}") }
+                if (removed.isFailure) continue
+            }
             val sent = runCatching {
                 icu.send("POST", "/athlete/${icu.athleteId()}/activities/manual", JoinCompleted.payload(d).toString())
             }
             sent.exceptionOrNull()?.let { log("could not add ${d.date} ${d.name} to intervals.icu: ${it.message}") }
             if (sent.isFailure) continue
             added++
-            log("added ${d.date} ${d.name} (${d.durationS?.div(60) ?: "?"} min, load ${d.load?.let { Math.round(it) } ?: "?"}) to intervals.icu")
+            log("${if (own != null) "moved" else "added"} ${d.date} ${d.name} (${d.startLocal?.drop(11) ?: "noon"}, ${d.durationS?.div(60) ?: "?"} min, load ${d.load?.let { Math.round(it) } ?: "?"}) on intervals.icu")
         }
         return added
     }
